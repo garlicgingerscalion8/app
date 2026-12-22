@@ -16,7 +16,7 @@
 <!-- Sicherheit: Skripte nur von dieser Seite; Daten dürfen nur zu Coinbase (Kurse) und GitHub (verschlüsselter Sync) gehen.
      Inline-Skripte laufen nur, wenn ihre Prüfsumme (sha256) hier steht; eingeschleuster Code wird nicht ausgeführt.
      Nach JEDER Änderung an den Skripten „node scripts/csp.mjs“ ausführen, sonst startet die App nicht. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-C+4BZZ/pL5XJLLSv5EORaSgRvbnRH+4m4ZzLktzUCKU=' 'sha256-2GugimDWXV+V2BdVAkfH7IUJMV5sy2deqtTNeXRZq8c='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://api.exchange.coinbase.com https://api.coinbase.com https://api.github.com https://gist.githubusercontent.com; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-C+4BZZ/pL5XJLLSv5EORaSgRvbnRH+4m4ZzLktzUCKU=' 'sha256-LmWyFxX7w4jekl8sWhU1QFMOkW34g67gTUnmiS+nxhM='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://api.exchange.coinbase.com https://api.coinbase.com https://api.github.com https://gist.githubusercontent.com; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <!-- Chart.js 4.5.0 (MIT) liegt im Repository statt auf einem fremden Server -->
 <script src="chart.umd.js"></script>
@@ -392,7 +392,11 @@ h1.sec{font-size:26px;font-weight:500;text-align:center;letter-spacing:-.015em;p
 /* Alle Kopfleisten (Hauptseiten, Bewegungen, Profil, Diagramm-Details) 32 px tiefer: iOS 26 zeichnet oben (ca. 80 pt) weich,
    das lässt sich in einer Web-App nicht abschalten (auf dem iPhone getestet) */
 .fix #home>.bar,.page .bar{padding-top:calc(var(--top) + 32px)}
-.ver{text-align:center;color:var(--ink3);font-size:12px;padding:28px 16px 0}
+.ver{display:grid;justify-items:center;color:var(--ink2);font-size:14px;padding:64px 16px 40px}
+/* Schriftzug der Version: baut sich auf, sobald er beim Scrollen ins Bild kommt */
+.vw{display:flex;padding-left:.42em;font-size:25px;color:#d6d6da}.vw b{font-weight:600;letter-spacing:.42em}.vl{width:180px;height:1px;margin:12px 0;background:linear-gradient(90deg,transparent,#8a8a90,transparent)}
+.ver.go .vw b{animation:vup .9s calc(var(--i)*80ms) var(--ease) both}.ver.go .vl{animation:vli 1.2s .5s both}.ver.go .vn{animation:vin .8s 1.1s both}
+@keyframes vup{from{opacity:0;filter:blur(6px);transform:translateY(8px)}}@keyframes vli{from{transform:scaleX(0)}}@keyframes vin{from{opacity:0}}
 .fix #home>main{flex:1;min-height:0;container-type:size;overflow:hidden;margin-bottom:calc(max(18px,var(--bot) - 6px) + 76px);display:flex;flex-direction:column}
 .fix #home>main>*{--d:max(0px,600px - 100cqh)}
 .fix #home>main .hero{padding-top:max(4px,30px - var(--d)*.5);padding-bottom:max(12px,34px - var(--d)*.4)}
@@ -666,7 +670,7 @@ h3{font-size:19px;font-weight:500;padding:30px 32px 12px}
   <div class="stack" style="padding-top:16px"><div class="card me"><div style="display:flex;justify-content:space-between;align-items:flex-end"><div><span class="chip" style="background:none;border:0;padding:0">Person wechseln<svg class="i"><use href="#dn"/></svg><select class="psel" aria-label="Person wechseln"></select></span><span class="nmr"><label class="nm"><input id="me-n" aria-label="Name ändern" maxlength="12" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="done"><svg class="i"><use href="#pen"/></svg></label><button class="fav" id="me-fav" type="button" aria-pressed="false" aria-label="Als Favorit festlegen"><svg class="i"><use href="#fav"/></svg></button></span></div><span class="ava"></span></div><div class="two" style="margin-top:22px"><button class="bt" data-act="backup">Backup sichern</button><button class="bt" data-act="import">Backup laden</button></div><small class="mut" id="me-b" style="display:block;padding-top:12px;text-align:center"></small></div></div>
   <div class="stack" id="me-w" style="padding-top:8px" hidden><div class="card pad wrn"><b>Token abgelaufen</b><p>Neue Bewegungen werden nicht mehr bei GitHub gesichert. Auf diesem Handy ist alles da.</p><button class="bt w" data-act="tok">So erneuerst du ihn</button></div></div>
   <div id="me-l"></div>
-  <p class="ver" id="me-v"></p>
+  <div class="ver" id="me-v" role="img"></div>
 </div></section>
 <section class="page" id="help" aria-label="Anleitung"><div class="wrap">
   <header class="bar"><button class="rd" data-close aria-label="Schließen"><svg class="i"><use href="#x"/></svg></button><h2>Anleitung</h2><span></span></header>
@@ -2618,7 +2622,10 @@ if(isPhone()&&lastMarket&&!$("content").hidden&&!ready)Phone.update();
 /* Angezeigte Version (= Cache-Version in sw.js); zeigt, ob das Update angekommen ist */
 /* Alte Testwahl der Kopfleiste aus den Geräteeinstellungen entfernen */
 if("hdr"in cfg){delete cfg.hdr;try{localStorage.setItem(LS_PHONE,JSON.stringify(cfg))}catch(_){}}
-$("me-v").textContent="Version 0.1.0 Beta";
+const VER="0.1.0 Beta";
+$("me-v").setAttribute("aria-label","Stack, Version "+VER);
+$("me-v").innerHTML='<span class="vw">'+[..."STACK"].map((c,i)=>`<b style="--i:${i}">${c}</b>`).join("")+'</span><span class="vl"></span><span class="vn">'+VER+"</span>";
+if("IntersectionObserver"in window)new IntersectionObserver(([e])=>$("me-v").classList.toggle("go",e.isIntersecting),{threshold:.6}).observe($("me-v"));
 /* Auch die Diagramme selbst beobachten: ihre Höhe ergibt sich aus dem freien Platz der Seite */
 if("ResizeObserver"in window){const ro=new ResizeObserver(draws);ro.observe($("home"));ro.observe($("big"));$$("#home .mini").forEach(m=>ro.observe(m))}
 })();
