@@ -1,0 +1,38 @@
+# Verbraucherpreisindex täglich abrufen und vpi.json im Repository aktualisieren (nur bei neuen Werten)
+name: Verbraucherpreisindex
+on:
+  schedule:
+    - cron: "23 7 * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [scripts/vpi.mjs, .github/workflows/vpi.yml]
+permissions:
+  contents: write
+  pages: write
+concurrency: vpi
+jobs:
+  vpi:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # Fest auf einen geprüften Stand gesetzt (v4), damit eine manipulierte Fassung nicht mit Schreibrechten läuft; Node bringt der Runner mit
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - run: node scripts/vpi.mjs
+      - name: Speichern, falls geändert
+        id: commit
+        run: |
+          git diff --quiet -- vpi.json && git ls-files --error-unmatch vpi.json >/dev/null 2>&1 && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add vpi.json
+          git commit -m "Verbraucherpreisindex aktualisiert"
+          git push
+          echo "changed=1" >> "$GITHUB_OUTPUT"
+      # Änderungen durch diesen Ablauf stoßen die Seite nicht immer von selbst neu an
+      - name: Seite neu veröffentlichen
+        if: steps.commit.outputs.changed == '1'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X POST "repos/${{ github.repository }}/pages/builds"

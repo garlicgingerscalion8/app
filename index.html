@@ -1,0 +1,2627 @@
+<!DOCTYPE html>
+<html lang="de" class="fix">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Stack">
+<meta name="theme-color" id="theme-color" content="#F2F2F7">
+<link rel="manifest" href="manifest.webmanifest">
+<!-- Icon: Sats-Symbol von satsymbol.com, aus „Bitcoin Icons“ der Bitcoin Design Community (Creative Commons), Farben angepasst -->
+<link rel="apple-touch-icon" href="symbol-180.png">
+<title>Stack</title>
+<!-- Sicherheit: Skripte nur von dieser Seite; Daten dürfen nur zu Coinbase (Kurse) und GitHub (verschlüsselter Sync) gehen.
+     Inline-Skripte laufen nur, wenn ihre Prüfsumme (sha256) hier steht; eingeschleuster Code wird nicht ausgeführt.
+     Nach JEDER Änderung an den Skripten „node scripts/csp.mjs“ ausführen, sonst startet die App nicht. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-C+4BZZ/pL5XJLLSv5EORaSgRvbnRH+4m4ZzLktzUCKU=' 'sha256-2GugimDWXV+V2BdVAkfH7IUJMV5sy2deqtTNeXRZq8c='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://api.exchange.coinbase.com https://api.coinbase.com https://api.github.com https://gist.githubusercontent.com; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<!-- Chart.js 4.5.0 (MIT) liegt im Repository statt auf einem fremden Server -->
+<script src="chart.umd.js"></script>
+<style>
+  /* ══ Design-Tokens nach Apples Human Interface Guidelines ══
+     Gilt für die Desktop-Ansicht (ab 700 px). Das iPhone hat ein eigenes Design: zweiter Style-Block weiter unten. */
+  :root {
+    color-scheme: light;
+    --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", "Segoe UI", Roboto, sans-serif;
+    /* Textstile (iOS „Large": 1rem = 17pt) */
+    --large: 2rem; --title2: 1.294rem; --title3: 1.176rem; --sub: .882rem; --foot: .765rem; --cap: max(11px, .706rem);
+    /* Hintergründe: gruppiert */
+    --bg: #F2F2F7; --card: #FFFFFF; --elev: #F2F2F7; --elev-card: #FFFFFF;
+    --fill: rgba(120,120,128,.12); --fill-strong: rgba(120,120,128,.2);
+    /* Labels & Trennlinien */
+    --label: #000000; --label2: rgba(60,60,67,.76); --label3: rgba(60,60,67,.3); --sep: rgba(60,60,67,.2);
+    /* Bitcoin-Orange: ein einziger Wert für Text, Flächen und Grafik, in Hell und Dunkel gleich */
+    --btc: #F7931A; --accent: var(--btc); --accent-fill: var(--btc); --btc-text: var(--btc);
+    /* Systemfarben für Grafik … */
+    --pos: #34C759; --neg: #CC2D30; --warn: #FFCC00; --ch-gray: #8E8E93;
+    /* … und kontraststärkere Varianten für Text (≥ 4,5:1) */
+    --pos-text: #00802E; --neg-text: #AC0C20;
+    --ch-after: #C7C7CC; --ch-fill-after: rgba(142,142,147,.1);
+    --seg-thumb: #FFFFFF; --knob: #FFFFFF; --switch-on: #636366; --knob-ink: #3A3A3C;
+    /* Materialien */
+    --glass: rgba(255,255,255,.66); --glass-edge: rgba(255,255,255,.75); --glass-hi: rgba(255,255,255,.7);
+    --glass-shadow: 0 1px 2px rgba(0,0,0,.05), 0 6px 20px rgba(0,0,0,.09);
+    --blur: blur(24px) saturate(180%);
+    --r: 24px; --pad: 16px;
+    --ease: cubic-bezier(.2, .8, .2, 1);
+  }
+  html[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #000000; --card: #1C1C1E; --elev: #1C1C1E; --elev-card: #2C2C2E;
+    --fill: rgba(120,120,128,.24); --fill-strong: rgba(120,120,128,.36);
+    --label: #FFFFFF; --label2: rgba(235,235,245,.6); --label3: rgba(235,235,245,.3); --sep: rgba(84,84,88,.65);
+    --pos: #30D158; --neg: #CC3537; --warn: #FFD600;
+    --pos-text: #30D158; --neg-text: #CC3537;
+    --ch-after: #48484A; --ch-fill-after: rgba(142,142,147,.12);
+    --seg-thumb: #636366; --knob: #FFFFFF; --switch-on: #8E8E93; --knob-ink: #1C1C1E;
+    --glass: rgba(58,58,60,.62); --glass-edge: rgba(255,255,255,.14); --glass-hi: rgba(255,255,255,.12);
+    --glass-shadow: 0 1px 2px rgba(0,0,0,.3), 0 6px 20px rgba(0,0,0,.45);
+  }
+  @media (prefers-contrast: more) {
+    :root { --pos: #008932; --neg: #E9152D; --label2: rgba(60,60,67,.9); --sep: rgba(60,60,67,.5); }
+    html[data-theme="dark"] { --pos: #4AD968; --neg: #FF6165; --label2: rgba(235,235,245,.8); --sep: rgba(120,120,128,.9); }
+  }
+  @media (prefers-reduced-transparency: reduce) {
+    :root, html[data-theme="dark"] { --glass: var(--card); --blur: none; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+  @media (min-width: 700px) { :root { --pad: 24px; } }
+  /* iOS: Dynamic Type – Schriftgröße folgt der Systemeinstellung */
+  @supports (font: -apple-system-body) and (-webkit-touch-callout: none) { html { font: -apple-system-body; } }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  /* ── Ladezustand: Aktivitätsanzeige ── */
+  #skeleton { display: grid; justify-items: center; gap: 12px; padding: 30vh 0; color: var(--label2); }
+  .spin { width: 28px; height: 28px; animation: spin .8s steps(8) infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  #sk-note { text-align: center; font-size: var(--foot); }
+  #content { animation: fade .3s; }
+  @keyframes fade { from { opacity: 0; } }
+
+  /* ══ Desktop ab 700 px ══ */
+  @media (min-width: 700px) {
+  #phone { display: none !important; }
+  html { background: var(--bg); overflow-x: clip; -webkit-text-size-adjust: 100%; }
+  body {
+    background: var(--bg); color: var(--label); font-family: var(--font); font-size: 1rem; line-height: 1.3;
+    font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent;
+    max-width: 1040px; margin: 0 auto; padding: 0 var(--pad) calc(40px + env(safe-area-inset-bottom));
+  }
+  button, input, select { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  input:focus-visible, select:focus-visible { outline: none; }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .icon { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .icon .solid { fill: currentColor; stroke: none; }
+  .pos { color: var(--pos-text); }
+  .neg { color: var(--neg-text); }
+  .card { background: var(--card); border-radius: var(--r); overflow: hidden; }
+  /* Bedienelemente im Kopf: feste Fläche mit scharfer Kante – kein Glas, kein Schatten, nichts Weichgezeichnetes */
+  .solid { background: var(--card); }
+  .glass { background: var(--glass); border: .5px solid var(--glass-edge); box-shadow: var(--glass-shadow), inset 0 1px 0 var(--glass-hi);
+    -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); }
+
+  /* ── Navigationsleiste: feste Fläche im Vordergrund, ohne Weichzeichner ── */
+  header { position: sticky; top: 0; z-index: 15; display: flex; align-items: center; gap: 10px; background: var(--bg);
+    margin: 0 calc(-1 * var(--pad)); padding: calc(8px + env(safe-area-inset-top)) var(--pad) 8px; }
+  #nav-title { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.2;
+    opacity: 0; transform: translateY(4px); transition: opacity .25s, transform .25s var(--ease); }
+  header.scrolled #nav-title { opacity: 1; transform: none; }
+  #nav-title b { font-size: var(--sub); font-weight: 600; }
+  #nav-title span { font-size: var(--foot); color: var(--label2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .toolbar { display: flex; border-radius: 99px; }
+  .tb { position: relative; width: 44px; height: 44px; border: 0; border-radius: 50%; background: none; color: var(--label);
+    display: grid; place-items: center; transition: background-color .15s; }
+  @media (hover: hover) { .tb:hover { background: var(--fill); } #fab:hover { filter: brightness(1.1); } }
+  .tb:active { background: var(--fill-strong); }
+  .dot { position: absolute; top: 9px; right: 8px; width: 8px; height: 8px; border-radius: 50%; background: var(--label3); }
+  .dot.ok { background: var(--pos); }
+  .dot.pend { background: var(--warn); animation: pulse 1.2s ease-in-out infinite; }
+  .dot.err { background: var(--neg); }
+  @keyframes pulse { 50% { opacity: .4; } }
+  .avatar { position: relative; flex: none; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center;
+    font-size: var(--sub); font-weight: 600; }
+  .avatar select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+  .avatar:has(select:focus-visible) { outline: 3px solid var(--accent); outline-offset: 2px; }
+  /* Primäraktion: einzige farbige Fläche der Leiste (Bitcoin-Orange) */
+  #fab { flex: none; width: 44px; height: 44px; border-radius: 50%; border: 0; background: var(--accent-fill);
+    color: #FFFFFF; display: grid; place-items: center; transition: transform .15s var(--ease), filter .15s; }
+  #fab .icon { stroke-width: 2.4; }
+  #fab:active { transform: scale(.94); }
+
+  /* ── Kopf: Bestand in Bitcoin-Orange, Portfoliowert, Veränderung – bewusst zurückhaltend ── */
+  .hero { padding: 2px 4px 0; margin-bottom: 20px; }
+  .hero h1 { font-size: var(--sub); font-weight: 500; color: var(--accent); }
+  .hero-value { font-size: 1.65rem; font-weight: 600; letter-spacing: -.01em; line-height: 1.15; margin-top: 2px; }
+  .hero-sub { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; margin-top: 2px; }
+  .hero-pct { font-size: var(--sub); font-weight: 600; white-space: nowrap; }
+  #stand { font-size: var(--foot); color: var(--label2); }
+
+  /* ── Abschnitte: Titel über der Gruppe ── */
+  .blocks { display: grid; gap: 28px 16px; }
+  .block { min-width: 0; display: flex; flex-direction: column; }
+  .sec { font-size: var(--title3); font-weight: 700; padding: 0 16px; margin-bottom: 10px; }
+  .sec span { font-weight: 400; color: var(--label2); margin-left: 4px; }
+  @media (min-width: 900px) { .blocks { grid-template-columns: 1fr 1fr; } .block.wide { grid-column: 1 / -1; } }
+
+  /* ── Kennzahlen: Zeilen mit Wert rechts; ab 700 px zweispaltig ── */
+  .kpi { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 52px; margin-left: 16px; padding: 8px 16px 8px 0; }
+  .kpi + .kpi { border-top: .5px solid var(--sep); }
+  .kpi-l small { font-size: var(--foot); color: var(--label2); margin-left: 4px; }
+  .kpi-r { display: flex; flex-direction: column; align-items: flex-end; font-size: var(--foot); font-weight: 500; color: var(--label2); }
+  .kpi-r b { font-size: 1rem; font-weight: 600; color: var(--label); }
+  @media (min-width: 700px) {
+    .kpis { display: grid; grid-template-columns: 1fr 1fr; }
+    .kpi:nth-child(2) { border-top: 0; }
+    .kpi:nth-child(odd) { margin-right: 8px; }
+  }
+
+  /* ── Diagramm-Karten: Kopfzeile und Legende haben feste Höhen, damit beim Scrubben nichts springt ── */
+  .chart { padding: 16px; flex: 1; display: flex; flex-direction: column; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  .scrub { height: 2.75rem; overflow: hidden; margin-bottom: 6px; }
+  .scrub-top { display: flex; align-items: baseline; gap: 8px; white-space: nowrap; line-height: 1.25; }
+  .scrub-value { font-size: var(--title2); font-weight: 600; }
+  .scrub-delta { font-size: var(--sub); font-weight: 600; }
+  .scrub-cap { font-size: var(--foot); color: var(--label2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* Kopfzeile mit Schalter rechts (Kurs-Diagramm: Käufe und Ø Kaufkurs ein-/ausblenden) */
+  .chart-head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+  .chart-head .scrub { flex: 1; min-width: 0; margin-bottom: 0; }
+  .switch { position: relative; flex: none; width: 51px; height: 44px; border: 0; border-radius: 99px; background: none; }
+  .switch::before { content: ""; position: absolute; inset: 6.5px 0; border-radius: 99px; background: var(--fill-strong); transition: background-color .25s; }
+  /* Knopf trägt das Durchschnittszeichen: der Schalter blendet Käufe und Ø Kaufkurs ein. Bewusst in Graustufen. */
+  .switch::after { content: "\00D8"; position: absolute; top: 8.5px; left: 2px; width: 27px; height: 27px; border-radius: 50%; background: var(--knob);
+    display: grid; place-items: center; font-size: 14px; font-weight: 600; line-height: 1; color: var(--ch-gray);
+    box-shadow: 0 1px 3px rgba(0,0,0,.2); transition: transform .25s var(--ease), color .25s; }
+  .switch[aria-checked="true"]::before { background: var(--switch-on); }
+  .switch[aria-checked="true"]::after { transform: translateX(20px); color: var(--knob-ink); }
+  .chart-wrap { position: relative; height: 260px; margin-top: 10px; }
+  .chart-wrap canvas { position: absolute; left: 0; top: 0; touch-action: pan-y; }
+  .legend { display: flex; gap: 14px; height: 1.9rem; overflow: hidden; white-space: nowrap; align-items: flex-end;
+    font-size: var(--foot); color: var(--label2); margin-top: auto; }
+  .legend i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; }
+  .legend i.dash { width: 12px; height: 2px; border-radius: 1px; vertical-align: middle; }
+  .legend i.dots { width: 12px; height: 2px; border-radius: 0; vertical-align: middle;
+    background: repeating-linear-gradient(90deg, var(--ch-gray) 0 2px, transparent 2px 5px); }
+  @media (min-width: 700px) { .chart-wrap { height: 300px; } }
+
+  /* ── Segmented Control (Typ, Richtung) ── */
+  .seg { position: relative; isolation: isolate; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr;
+    padding: 2px; border-radius: 99px; background: var(--fill); }
+  .seg::before { content: ""; position: absolute; z-index: -1; top: 2px; bottom: 2px; left: 2px;
+    width: calc((100% - 4px) / var(--n, 5)); border-radius: 99px; background: var(--seg-thumb);
+    box-shadow: 0 1px 4px rgba(0,0,0,.14); transform: translateX(calc(var(--i, 0) * 100%)); transition: transform .3s var(--ease); }
+  .seg button { min-height: 36px; padding: 0 2px; border: 0; border-radius: 99px; background: none; font-size: var(--foot); font-weight: 500; }
+  .seg button.sel { font-weight: 600; }
+  /* Zeitraum-Zeile wie in der Aktien-App: ohne Schiene, Auswahl als ruhige Pille */
+  .seg[data-chart] { background: none; padding: 0; margin: 0 -4px; }
+  .seg[data-chart]::before { top: 4px; bottom: 4px; left: 0; width: calc(100% / var(--n, 5)); background: var(--fill); box-shadow: none; }
+  .seg[data-chart] button { min-height: 44px; font-size: var(--sub); color: var(--label2); }
+  .seg[data-chart] button.sel { color: var(--label); }
+
+  /* ── Bewegungen: Listenzeilen, Betrag rechts ── */
+  table, tbody { display: block; width: 100%; }
+  tr { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 60px; margin-left: 16px; padding: 9px 16px 9px 0; cursor: pointer; }
+  tr + tr { border-top: .5px solid var(--sep); }
+  tr:active { opacity: .55; }
+  td { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+  td:last-child { align-items: flex-end; text-align: right; white-space: nowrap; }
+  td b { font-weight: 600; }
+  td span { font-size: var(--sub); color: var(--label2); overflow: hidden; text-overflow: ellipsis; }
+  td:first-child span { white-space: nowrap; }
+  @media (min-width: 700px) { #tx-body:not(.all) tr:nth-child(n+6) { display: none; } }
+  tr.empty { cursor: default; color: var(--label2); }
+
+
+  /* ── Sheets ── */
+  .overlay { position: fixed; inset: 0; z-index: 30; background: rgba(0,0,0,.35); opacity: 0; pointer-events: none; transition: opacity .3s; }
+  .overlay.open { opacity: 1; pointer-events: auto; }
+  .sheet { position: fixed; z-index: 31; left: 50%; bottom: 0; width: min(540px, 100%); max-height: 92dvh; overflow-y: auto; overscroll-behavior: contain;
+    background: var(--elev); border-radius: 34px 34px 0 0; padding: 6px 16px calc(20px + env(safe-area-inset-bottom));
+    transform: translate(-50%, 105%); transition: transform .45s var(--ease); box-shadow: var(--glass-shadow); }
+  .sheet.open { transform: translate(-50%, 0); }
+  .sheet-top { touch-action: none; }
+  .grab { display: block; width: 36px; height: 5px; border-radius: 3px; background: var(--label3); margin: 0 auto; }
+  .sheet-head { display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; min-height: 60px; margin-bottom: 8px; }
+  .sheet-head h2 { grid-column: 2; font-size: 1rem; font-weight: 600; text-align: center; }
+  .sheet-head .tb { background: var(--fill); }
+  .sheet-head .tb.go { background: var(--accent-fill); color: #FFFFFF; }
+  .sheet-head .tb.go .icon { stroke-width: 2.4; }
+  @media (min-width: 700px) {
+    .sheet { bottom: auto; top: 50%; border-radius: 28px; padding-top: 10px; opacity: 0; pointer-events: none;
+      transform: translate(-50%, -48%) scale(.97); transition: transform .3s var(--ease), opacity .3s; }
+    .sheet.open { transform: translate(-50%, -50%); opacity: 1; pointer-events: auto; }
+    .grab { display: none; }
+  }
+  .group { background: var(--elev-card); border-radius: var(--r); margin-bottom: 10px; overflow: hidden; }
+  .row { display: flex; align-items: center; gap: 12px; width: calc(100% - 16px); min-height: 52px; margin-left: 16px; padding-right: 16px;
+    border: 0; background: none; text-align: left; }
+  .row + .row { border-top: .5px solid var(--sep); }
+  button.row { color: var(--accent); }
+  button.row:active { opacity: .55; }
+  button.row.danger { color: var(--neg-text); }
+  .row input, .row select { flex: 1; min-width: 0; min-height: 44px; border: 0; background: none; text-align: right; -webkit-appearance: none; appearance: none; }
+  .row select { flex: 0 1 auto; margin-left: auto; color: var(--accent); cursor: pointer; }
+  .row input::placeholder { color: var(--label3); }
+  .row input::-webkit-date-and-time-value { text-align: right; }
+  .masked { -webkit-text-security: disc; }
+  .masked.show { -webkit-text-security: none; }
+  .eye { width: 44px; height: 44px; margin-right: -12px; border: 0; background: none; color: var(--label2); display: grid; place-items: center; }
+  .seg + .seg, .seg + .group { margin-top: 10px; }
+  .note { font-size: var(--foot); color: var(--label2); padding: 0 16px; margin: -2px 0 16px; }
+  .btn { width: 100%; min-height: 50px; border: 0; border-radius: 99px; background: var(--accent-fill); color: #FFFFFF; font-weight: 600;
+    transition: opacity .15s; }
+  .btn:active { opacity: .75; }
+  .f-msg { font-size: var(--foot); text-align: center; color: var(--label2); min-height: 1.2rem; margin: 10px 0; }
+  .f-msg.err { color: var(--neg-text); }
+  .f-msg.ok { color: var(--pos-text); }
+
+  /* ── Hinweis-Dialog (ersetzt die Browser-Dialoge) ── */
+  #alert-overlay { z-index: 50; }
+  #alert { position: fixed; z-index: 51; left: 50%; top: 50%; width: min(320px, calc(100vw - 48px)); padding: 22px 16px 16px;
+    background: var(--elev-card); border-radius: 30px; box-shadow: var(--glass-shadow);
+    opacity: 0; pointer-events: none; transform: translate(-50%, -50%) scale(1.06); transition: opacity .2s, transform .25s var(--ease); }
+  #alert.open { opacity: 1; pointer-events: auto; transform: translate(-50%, -50%); }
+  #alert h2 { font-size: 1rem; font-weight: 600; padding: 0 6px; }
+  #alert p { font-size: var(--sub); color: var(--label2); padding: 0 6px; margin-top: 4px; overflow-wrap: anywhere; }
+  #alert input { width: 100%; min-height: 44px; margin-top: 14px; padding: 0 14px; border: 0; border-radius: 12px; background: var(--fill); }
+  .alert-btns { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; margin-top: 18px; }
+  .alert-btns button { min-height: 48px; border: 0; border-radius: 99px; background: var(--fill); font-weight: 500; }
+  .alert-btns button:active { opacity: .7; }
+  #alert-ok { background: var(--accent-fill); color: #FFFFFF; font-weight: 600; }
+  #alert-ok.danger { background: var(--neg-text); }
+  html[data-theme="dark"] #alert-ok.danger { background: #D70F28; }
+
+  #toast { position: fixed; z-index: 40; left: 50%; top: calc(64px + env(safe-area-inset-top)); width: max-content; max-width: calc(100vw - 32px);
+    border-radius: 99px; padding: 12px 20px; font-size: var(--sub); font-weight: 500; text-align: center;
+    opacity: 0; visibility: hidden; pointer-events: none; transform: translate(-50%, -20px);
+    transition: opacity .3s, transform .3s var(--ease), visibility 0s .3s; }
+  #toast.show { opacity: 1; visibility: visible; transform: translate(-50%, 0); transition-delay: 0s; }
+  }
+</style>
+<!-- ══════ iPhone (unter 700 px): eigenes Design, immer dunkel ══════ -->
+<style>
+@media (max-width:699.98px){
+:root:root{color-scheme:dark;--bg:#000;--card:#1b1b1d;--raise:#2a2a2d;--line:rgba(255,255,255,.09);--ink:#fff;--ink2:#a1a1a6;--ink3:#8a8a90;
+--up:#1fbf4b;--down:#ff4a2e;--btc:#f7931a;--sw:#ff3a19;--glass:rgba(44,44,47,.72);--top:env(safe-area-inset-top,0px);--bot:env(safe-area-inset-bottom,0px);--ease:cubic-bezier(.2,.8,.2,1)}
+*{box-sizing:border-box;min-width:0;margin:0}[hidden]{display:none!important}
+html{background:var(--bg);-webkit-text-size-adjust:100%}
+body{background:var(--bg);color:var(--ink);font:400 15px/1.35 -apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",Roboto,Arial,sans-serif;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent;overflow-x:clip}
+body.lock{overflow:hidden}
+button,input,select{font:inherit;color:inherit;border:0;background:none;padding:0}button,select{cursor:pointer}
+:focus-visible{outline:2px solid #fff;outline-offset:2px}
+svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;display:block}
+.wrap{max-width:430px;margin:0 auto}
+.up,.hd span .up{color:var(--up)}.down,.hd span .down{color:var(--down)}.mut{color:var(--ink2)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+/* Kopfleiste */
+.bar{position:sticky;top:0;z-index:5;padding:calc(10px + var(--top)) 16px 10px;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;pointer-events:none}
+.bar::before{content:"";position:absolute;inset:0 0 -18px;z-index:-1;background:linear-gradient(#000 45%,rgba(0,0,0,.75) 72%,transparent)}
+.bar>*{pointer-events:auto}.bar>:last-child{justify-self:end}
+.bar::after{content:"";position:absolute;inset:0 0 -10px;z-index:-2;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);-webkit-mask:linear-gradient(#000 65%,transparent);mask:linear-gradient(#000 65%,transparent)}
+.bar h2{font-size:17px;font-weight:500}
+.rd,.cap{background:var(--glass);border:.5px solid rgba(255,255,255,.13);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);height:44px;border-radius:22px}
+.rd{width:44px;display:grid;place-items:center}.cap{display:flex}.cap button{min-width:48px;padding:0 12px;height:44px;display:grid;place-items:center}
+.ava{min-width:24px;max-width:150px;height:24px;padding:0 5px;white-space:nowrap;overflow:hidden;border-radius:7px;background:#fff;color:#000;font-size:10px;font-weight:700;display:grid;place-items:center}
+.rd:active,.cap button:active,.card-tap:active,.bt:active{opacity:.6}
+
+/* Kopf mit Zahl */
+.hero{text-align:center;padding:52px 16px 62px;display:grid;justify-items:center}
+.hero small{font-size:15px;min-height:21px}
+.num{font-weight:500;letter-spacing:-.035em;line-height:1.12;white-space:nowrap;margin:8px 0 14px}
+.numw{position:relative;margin:8px 0 14px}.numw .num{margin:0}
+.numw input,.sw input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.numw:has(input:focus-visible),.sw:has(input:focus-visible){outline:2px solid #fff;outline-offset:3px;border-radius:14px}
+/* Verdeckte Beträge: Geheimzeichen. Jedes Zeichen hat einen festen Platz, damit beim Wechseln nichts wackelt */
+.cy{display:inline-flex;height:1em;vertical-align:-.14em;font-style:normal;font-weight:600;letter-spacing:0;color:var(--ink)}.cy i,.cy svg{display:block;width:.71em;height:1em;font-style:normal}.cy svg{overflow:visible;fill:currentColor;stroke:none}.cy text{font-size:100px;text-anchor:middle}
+.hd span .cy{color:inherit;font-size:inherit}.hd .cy,.mv .cy,.kv .cy{margin-right:-.04em}.tile .cy{margin-left:-.05em}
+/* Hinweis in der Kopfleiste, solange Beträge verdeckt sind */
+.pil{display:flex;align-items:center;gap:7px;height:32px;padding:0 13px 0 5px;border-radius:16px;background:#fff;color:#000;font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;animation:pil .38s var(--ease)}
+.pil svg{width:22px;height:22px;padding:3px;border-radius:50%;background:#000;color:#fff;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;flex:none}
+@keyframes pil{0%{opacity:0;transform:scale(.3)}70%{transform:scale(1.04)}100%{opacity:1;transform:none}}
+.chip{display:inline-flex;align-items:center;gap:5px;background:var(--raise);border:.5px solid var(--line);border-radius:11px;height:34px;padding:0 12px;font-size:14px;white-space:nowrap;position:relative;flex:none}
+.chip svg{width:14px;height:14px}
+.chip select{position:absolute;inset:-5px 0;opacity:0;width:100%;font-size:16px}
+.sub{display:flex;gap:10px;justify-content:center;min-height:21px}
+
+/* Karten */
+.stack{display:grid;gap:8px;padding:0 16px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.card{background:var(--card);border-radius:18px;overflow:hidden;text-align:left;display:block;width:100%}
+.pad{padding:16px}
+.ic{width:36px;height:36px;border-radius:10px;background:var(--raise);display:grid;place-items:center;flex:none;font-size:18px;font-weight:600}
+.ic svg{width:18px;height:18px}
+.hd{display:flex;justify-content:space-between;gap:12px;padding:16px 16px 0;width:100%;text-align:right}
+.hd b{display:block;font-size:17px;font-weight:500}
+.hd span span{font-size:15px;color:var(--ink2)}
+/* Rollende Ziffern im Betrag erben Farbe und Größe des Betrags (sonst griff die graue Unterzeilen-Regel) */
+.hd b .dg{color:inherit;font-size:inherit}
+.tile{padding:15px 16px 16px;display:grid;gap:6px}
+.tile b{font-weight:500;font-size:16px;display:block;grid-column:1/-1;white-space:nowrap}.tile small{font-size:13px;color:var(--ink2);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bt{background:var(--raise);border-radius:13px;height:52px;font-weight:500;width:100%;text-align:center}
+.bt.w{background:#fff;color:#000;border-radius:26px;font-size:16px;font-weight:600}
+.mini{display:block;width:100%;height:116px;margin:12px 0 8px}
+.prog{display:block;height:6px;border-radius:3px;background:var(--raise);margin-top:8px;overflow:hidden}.prog i{display:block;height:100%;background:var(--btc);border-radius:3px}
+/* Wholecoiner als Fußzeile der Stack-Karte */
+.wc{display:block;padding:2px 16px 16px}.wl{display:flex;justify-content:space-between;gap:10px;font-size:13px;color:var(--ink2);white-space:nowrap}.wl b{font-weight:500;color:var(--ink)}
+/* Ab 1 ₿: statt der Zeile ein kleiner, weit gesetzter Schriftzug im Matrix-Stil über dem dünneren Balken.
+   Einmal je App-Start und beim Antippen genau dieses Schriftzugs (nicht der übrigen Karte): Buchstaben leuchten auf (bis 1,4 s), ziehen sich zur Mitte zusammen, eine Münze dreht sich dreimal,
+   dann breitet sich die Schrift von der Mitte wieder aus (Ende bei 4,5 s); danach steht sie still (.done) */
+.wo{position:relative;display:flex;width:max-content;margin:0 auto;font:600 11px/14px ui-monospace,"SF Mono",Menlo,monospace;color:var(--btc)}
+.wo::after{content:"";position:absolute;inset:-12px -4px -9px}#home .card:has(.wo:active){opacity:1}
+.wo b{width:22px;text-align:center;font-weight:600;text-shadow:0 0 7px rgba(247,147,26,.55);animation:led .7s var(--t) both,implode .5s 1.7s cubic-bezier(.6,0,.9,.4) forwards,spread .7s 3.8s cubic-bezier(.2,.8,.2,1) forwards}
+/* Münze: originales Bitcoin-Logo (gemeinfrei) als leuchtende orange Fläche, das ₿ ist ausgespart; auf beiden Seiten lesbar */
+.coin{position:absolute;left:50%;top:50%;width:22px;height:22px;margin:-11px 0 0 -11px;perspective:110px;opacity:0;animation:coin 1.8s 2.1s linear}
+.coin i{position:absolute;inset:0;transform-style:preserve-3d;animation:spin 1.8s 2.1s cubic-bezier(.3,.1,.5,1) both}
+/* dreifach groß gezeichnet und verkleinert, damit sie beim Drehen scharf bleibt */
+.coin svg{position:absolute;left:-100%;top:-100%;width:300%;height:300%;fill:currentColor;-webkit-backface-visibility:hidden;backface-visibility:hidden;border-radius:50%;box-shadow:0 0 21px rgba(247,147,26,.55);transform:scale(.33333)}
+.coin svg+svg{transform:rotateY(180deg) scale(.33333)}
+.wo.done *{animation:none}
+.wo:not([hidden])~.prog{height:3px;margin-top:7px}.wc:has(.wo:not([hidden])){padding:0 16px 14px}
+/* Den gewonnenen Platz bekommt das Diagramm */
+#home .grow:has(.wo:not([hidden])) .mini{max-height:none}
+@keyframes led{0%{opacity:0;color:#fff}50%{opacity:1;color:#fff}}
+@keyframes implode{70%{opacity:1}100%{opacity:0;transform:translateX(var(--x)) scale(.3)}}
+@keyframes spread{0%{opacity:0;transform:translateX(var(--x)) scale(.3)}35%{opacity:1}100%{opacity:1;transform:none}}
+@keyframes coin{0%{opacity:0;transform:scale(.2)}14%,86%{opacity:1;transform:none}100%{opacity:0;transform:scale(.2)}}
+@keyframes spin{to{transform:rotateY(1080deg)}}
+h1.sec{font-size:26px;font-weight:500;text-align:center;letter-spacing:-.015em;padding:54px 16px 24px}
+.out{background:none;border:1px solid rgba(255,255,255,.13)}
+.kv{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:66px;margin:0 16px;width:calc(100% - 32px);text-align:left}
+.kv+.kv{border-top:.5px solid var(--line)}.kv>:first-child{color:var(--ink2)}.kv b{font-weight:500;text-align:right}
+.demo{text-align:center;color:var(--ink3);font-size:13px;padding:48px 24px calc(120px + var(--bot))}
+
+/* Beide Seiten fest, ohne Scrollen. Diagramm-Karten (.grow) füllen die freie Höhe; auf kleinen Geräten
+   schrumpfen zuerst die Abstände des Kopfs (--d = fehlende Höhe), erst wenn gar nichts mehr passt, scrollt die Seite */
+/* Kein overflow:hidden auf html/body: iOS schneidet sonst in der Home-Bildschirm-App alles unterhalb der (zu kurz gemeldeten)
+   Fensterhöhe ab, auch die untere Leiste. Stattdessen liegt #home fest über dem ganzen Bildschirm (inkl. --vfix); die Seite selbst hat keine Höhe zum Scrollen */
+.fix,.fix body{height:100%;overscroll-behavior:none}
+/* iOS (Home-Bildschirm-App) meldet die Fensterhöhe nur dann voll, wenn das Dokument über den Bildschirm hinausreicht;
+   sonst fehlt unten ein Streifen und die Leiste wird abgeschnitten. Daher ist das Dokument immer etwas höher – fest,
+   nicht abhängig von --vfix (das schaukelte sich auf: Leiste sprang alle 2 s). Sichtbar ist nur fester Inhalt. */
+.fix body{height:auto;min-height:calc(100% + 80px)}.fix body.lock{overflow:visible}
+.fix #home{position:fixed;left:0;right:0;top:0;bottom:calc(-1*var(--vfix,0px));display:flex;flex-direction:column}
+/* Kopfleiste der Hauptseiten: nichts scrollt darunter, daher ohne Verlauf und Weichzeichner */
+.fix #home>.bar::before,.fix #home>.bar::after{display:none}
+.fix #home>.bar .rd,.fix #home>.bar .cap{-webkit-backdrop-filter:none;backdrop-filter:none;background:#202022}
+/* Alle Kopfleisten (Hauptseiten, Bewegungen, Profil, Diagramm-Details) 32 px tiefer: iOS 26 zeichnet oben (ca. 80 pt) weich,
+   das lässt sich in einer Web-App nicht abschalten (auf dem iPhone getestet) */
+.fix #home>.bar,.page .bar{padding-top:calc(var(--top) + 32px)}
+.ver{text-align:center;color:var(--ink3);font-size:12px;padding:28px 16px 0}
+.fix #home>main{flex:1;min-height:0;container-type:size;overflow:hidden;margin-bottom:calc(max(18px,var(--bot) - 6px) + 76px);display:flex;flex-direction:column}
+.fix #home>main>*{--d:max(0px,600px - 100cqh)}
+.fix #home>main .hero{padding-top:max(4px,30px - var(--d)*.5);padding-bottom:max(12px,34px - var(--d)*.4)}
+.fix #home>main>.stack{flex:1;min-height:0;display:flex;flex-direction:column}
+.grow{flex:1 1 0;min-height:-webkit-min-content;min-height:min-content;display:flex;flex-direction:column}.grow .mini{flex:1 1 0;height:0;width:100%;min-height:64px;max-height:210px}
+
+/* Umschalter unten */
+#tabs{position:fixed;z-index:6;left:50%;bottom:calc(max(18px,var(--bot) - 6px) - var(--vfix,0px));padding:4px;border-radius:34px;transform:translateX(-50%) scale(calc(1 + var(--p,0)*.035));background:rgba(50,50,53,calc(.72 - var(--p,0)*.1));border:.5px solid rgba(255,255,255,.16);box-shadow:inset 0 1px 0 rgba(255,255,255,.12),inset 0 -1px 0 rgba(255,255,255,.07);-webkit-backdrop-filter:blur(22px) saturate(160%);backdrop-filter:blur(22px) saturate(160%);touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.lab{display:flex}
+.lab>*{width:92px;height:54px;display:grid;place-content:center;justify-items:center;font-size:11px;font-weight:700;line-height:1.35;gap:1px;border-radius:28px}
+.lab b{font-size:20px;line-height:1.15;font-weight:700}
+.lab b svg{display:block;width:21px;height:23px;fill:none;stroke:currentColor;stroke-width:3.4;stroke-linecap:round;stroke-linejoin:round}
+/* Glaslinse: in Ruhe unsichtbar auf der aktiven Taste; beim Drücken wird sie größer, klar und vergrößert, was unter ihr liegt */
+/* Aktive Taste: beide Beschriftungen weiß, die aktive liegt auf einer dunkleren Fläche (die Linse in Ruhe) */
+#lens{position:absolute;left:0;top:0;border-radius:99px;overflow:hidden;pointer-events:none;background:rgba(0,0,0,calc(.6*(1 - var(--p,0))))}
+#lens::before{content:"";position:absolute;inset:0;border-radius:inherit;opacity:var(--p,0);background:radial-gradient(120% 90% at 50% 0,rgba(255,255,255,.15),rgba(255,255,255,.04) 55%,rgba(255,255,255,.1));box-shadow:inset 0 0 0 .5px rgba(255,255,255,.34),inset 0 5px 7px -5px rgba(0,0,0,.95),inset 0 -5px 7px -5px rgba(0,0,0,.95),inset 0 2px 3px rgba(255,255,255,.16)}
+#lens::after{content:"";position:absolute;inset:0;border-radius:inherit;padding:2px;opacity:calc(var(--p,0)*.5);background:conic-gradient(from 20deg,#59b7ff66,transparent 12%,transparent 18%,#ffb05988,#ff5a7a66 27%,transparent 36%,transparent 48%,#6fffc566,#5f8dff88 58%,transparent 66%,transparent 72%,#ffd66b88,#ff6f5a66 82%,transparent 90%,#59b7ff66);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}
+#lens .lab{position:absolute;left:0;top:0;width:184px}
+#lens .mid,#lens .rim{position:absolute;inset:0}
+#lens.hot .mid{-webkit-mask:radial-gradient(closest-side,#000 80%,transparent 97%);mask:radial-gradient(closest-side,#000 80%,transparent 97%)}
+#lens .rim{opacity:var(--q,0);-webkit-mask:radial-gradient(closest-side,transparent 74%,#000 90%);mask:radial-gradient(closest-side,transparent 74%,#000 90%)}
+#lens .rim .lab{mix-blend-mode:screen}
+#lens .rim .lab:nth-child(1){color:#ff3b2f}#lens .rim .lab:nth-child(2){color:#39ff8a}#lens .rim .lab:nth-child(3){color:#3f7bff}
+
+/* Vollbild-Seiten */
+.page{position:fixed;inset:0 0 calc(-1*var(--vfix,0px));z-index:20;background:#000;overflow-y:auto;overscroll-behavior:contain;transform:translateY(100%);visibility:hidden;transition:transform .42s var(--ease),visibility 0s .42s}
+.page.on{transform:none;visibility:visible;transition:transform .42s var(--ease)}
+.page .wrap{padding-bottom:calc(48px + var(--bot))}
+#detail .hero{padding:44px 16px 30px}
+#big{overflow:visible;display:block;width:100%;height:min(36vh,300px);touch-action:none;-webkit-user-select:none;user-select:none}
+/* Diagramm-Details passen ohne Scrollen auf den Bildschirm; das Diagramm füllt den freien Platz */
+#detail{overflow:hidden}#detail .wrap{height:100%;display:flex;flex-direction:column;padding-bottom:calc(max(20px,var(--bot)) + var(--vfix,0px))}
+#detail #big{flex:1 1 0;height:0;min-height:120px}
+/* Hauptseiten und Diagramm-Details scrollen nicht: Wischen bewegt weder die Seite noch das (bewusst etwas höhere) Dokument dahinter,
+   sonst erscheint rechts der Scrollbalken. Bewegungen und Profil bleiben scrollbar. */
+.fix #home,#detail{touch-action:none}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;background:var(--card);border-radius:13px;padding:3px}
+.seg{position:relative;isolation:isolate}.seg::before{content:"";position:absolute;z-index:-1;top:3px;bottom:3px;left:3px;width:calc((100% - 6px)/var(--n,6));border-radius:10px;background:#313135;transform:translateX(calc(var(--i,0)*100%));transition:transform .32s var(--ease)}
+.seg button{height:38px;transition:color .2s;border-radius:10px;font-size:13px;color:var(--ink3)}
+.seg .on{color:#fff;font-weight:500}
+.sw{width:61px;height:27px;border-radius:14px;background:#3b3b3d;position:relative;transition:background .25s;flex:none}
+.sw i{position:absolute;z-index:1;width:36px;height:23px;left:2px;top:2px;border-radius:12px;background:#fff;transition:transform .3s var(--ease)}
+.sw::before{content:"";position:absolute;left:14px;top:8.500px;width:1px;height:10px;background:#fff;opacity:0;transition:opacity .2s}
+.sw::after{content:"";position:absolute;right:10px;top:8.500px;width:10px;height:10px;border-radius:50%;border:1px solid #a1a1a6;transition:opacity .2s}
+.sw:has(:checked){background:var(--sw)}.sw:has(:checked) i{transform:translateX(21px)}.sw:has(:checked)::before{opacity:1}.sw:has(:checked)::after{opacity:0}
+.sw input{z-index:2}
+label.kv{cursor:pointer}.sheet label.kv{min-height:84px;padding:14px 0}label.kv>:first-child{color:#fff;flex:1}label.kv small{display:block;color:var(--ink2);font-size:14px}
+
+/* Bewegungen */
+.chips{display:flex;gap:8px;overflow-x:auto;padding:4px 16px 8px;scrollbar-width:none}.chips::-webkit-scrollbar{display:none}
+h3{font-size:19px;font-weight:500;padding:30px 32px 12px}
+.mv{display:flex;justify-content:space-between;gap:12px;width:calc(100% - 32px);margin:0 16px;padding:22px 0;text-align:left}
+.mv+.mv{border-top:.5px solid var(--line)}.mv b{font-weight:500;display:block}.mv span span{color:var(--ink2)}.mv>:last-child{white-space:nowrap;flex:none}.mv>:first-child{overflow-wrap:anywhere}
+.srch{position:fixed;z-index:22;left:50%;transform:translateX(-50%);width:min(398px,calc(100% - 48px));bottom:max(18px,calc(var(--bot) - 4px));height:50px;border-radius:25px;display:flex;align-items:center;gap:10px;padding:0 16px;background:var(--glass);border:.5px solid rgba(255,255,255,.16);-webkit-backdrop-filter:blur(22px);backdrop-filter:blur(22px)}
+.srch input{flex:1;font-size:17px;outline:0;height:48px}.srch input::placeholder{color:#b0b0b5}
+#act .wrap{padding-bottom:calc(110px + var(--bot))}
+
+/* Profil */
+.row{display:flex;align-items:center;gap:16px;width:100%;padding:20px 16px;text-align:left}
+.row small{display:block;color:var(--ink2);font-size:14px}.row .ch{margin-left:auto;color:var(--ink2)}
+.me{padding:16px;border:1px solid rgba(255,255,255,.13);background:radial-gradient(120% 90% at 100% 0,#242427,#0b0b0c 70%)}
+.me .ava{min-width:62px;max-width:60%;height:62px;padding:0 14px;border-radius:17px;font-size:18px}
+
+.nmr{display:flex;align-items:center}.fav{width:44px;height:44px;display:grid;place-items:center;margin-left:-6px;color:var(--ink2);flex:none}.fav svg{width:19px;height:19px}.fav[aria-pressed=true]{color:var(--btc)}.fav[aria-pressed=true] svg{fill:currentColor}.nm:focus-within+.fav{visibility:hidden}
+.nm{display:flex;align-items:center;gap:8px;height:44px;cursor:text}
+.nm input{font-size:28px;font-weight:500;height:44px;max-width:210px;outline:0;border-bottom:1px solid transparent}
+.nm input:focus{border-color:var(--btc)}.nm svg{width:17px;height:17px;color:var(--ink2);flex:none}.nm:focus-within svg{visibility:hidden}
+
+/* Start (Installation, Name) und Anleitung */
+#start{transition:none}#start .wrap{min-height:100%;display:flex;flex-direction:column;padding:calc(64px + var(--top)) 16px calc(28px + var(--bot))}
+#start .logo{width:76px;height:76px;border-radius:18px;box-shadow:0 0 0 1px rgba(255,255,255,.13);margin:0 auto 22px;display:block}
+#start h1{font-size:28px;font-weight:500;letter-spacing:-.02em;text-align:center;line-height:1.2}
+#start .lead{color:var(--ink2);text-align:center;text-wrap:balance;padding:10px 14px 26px}
+@media (max-height:640px){#start .wrap{padding-top:calc(24px + var(--top))}#start .logo{width:48px;height:48px;border-radius:12px;margin-bottom:12px}#start h1{font-size:24px}#start .lead{padding:6px 14px 14px}#start .stp li{padding:8px 0;min-height:54px}}
+#start .end{margin-top:auto;padding-top:26px;display:grid;gap:8px}#start .end .bt{border-radius:26px}
+.lnk{height:44px;color:var(--ink2);font-size:14px;text-align:center;width:100%}
+.hq summary{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:60px;padding:10px 16px;cursor:pointer;list-style:none;font-weight:500}.hq summary::-webkit-details-marker{display:none}.hq summary svg{color:var(--ink2);flex:none;transition:transform .25s var(--ease)}.hq[open] summary svg{transform:rotate(180deg)}.hq .card{border-radius:0}.hq .stp{padding-top:0}
+.stp{list-style:none;padding:6px 16px}.stp li{display:flex;gap:14px;align-items:center;padding:14px 0;min-height:64px}.stp li+li{border-top:.5px solid var(--line)}
+.stp .n{width:28px;height:28px;border-radius:50%;background:var(--raise);display:grid;place-items:center;flex:none;font-size:14px;font-weight:600}
+.stp b{font-weight:500}.stp small{display:block;color:var(--ink2);font-size:14px}.stp .g{margin-left:auto;flex:none;color:var(--ink2)}
+.nam{display:block;width:100%;height:60px;border-radius:18px;background:var(--card);text-align:center;font-size:22px;outline:0}.nam::placeholder{color:var(--ink3)}.nam:focus{box-shadow:0 0 0 1.5px var(--btc)}
+.wrn{border:1px solid rgba(255,74,46,.55)}.wrn b{font-weight:500;font-size:17px}.wrn b::before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--down);margin-right:9px}.wrn p{color:var(--ink2);padding:6px 0 14px}
+.txt a,.stp a{color:var(--ink)}
+.txt{color:var(--ink2);padding:0 16px 16px}.txt b{color:var(--ink);font-weight:500}
+
+/* Sheets */
+.ov,.overlay{position:fixed;inset:0 0 calc(-1*var(--vfix,0px));z-index:30;background:rgba(0,0,0,.6);opacity:0;pointer-events:none;transition:opacity .3s}.ov.on,.overlay.open{opacity:1;pointer-events:auto}
+.sheet{position:fixed;z-index:31;left:50%;bottom:calc(6px - var(--vfix,0px));width:min(418px,calc(100% - 12px));max-height:90%;overflow-y:auto;background:#121214;border:.5px solid rgba(255,255,255,.12);border-radius:38px;padding:8px 14px calc(16px + var(--bot));transform:translate(-50%,110%);visibility:hidden;transition:transform .42s var(--ease),visibility 0s .42s}
+.sheet.on,.sheet.open{transform:translate(-50%,0);visibility:visible;transition:transform .42s var(--ease)}
+.grab{display:block;width:100%;height:24px}.grab::before{content:"";display:block;width:54px;height:4px;border-radius:2px;background:#57575c;margin:0 auto}
+.sheet h2{font-size:17px;font-weight:500;text-align:center;padding:6px 0 22px}
+.sheet .card{margin:10px 0}.sheet input,.sheet select{font-size:16px;text-align:right;flex:1;height:44px;outline:0;-webkit-appearance:none;appearance:none}
+.sheet .kv{min-height:56px}.sheet .kv>label{flex:none}.sheet p{color:var(--ink2);font-size:14px;padding:4px 16px 14px;min-height:38px}
+#toast{position:fixed;z-index:60;left:50%;top:calc(88px + var(--top));transform:translate(-50%,-12px);background:#fff;color:#000;border-radius:20px;padding:10px 18px;font-size:14px;font-weight:500;width:max-content;max-width:calc(100% - 40px);text-align:center;opacity:0;pointer-events:none;transition:.25s}#toast.show{opacity:1;transform:translate(-50%,0)}
+
+/* Ziffern, die sich beim Live-Kurs ändern, rollen weich herein */
+.dg{display:inline-block;animation:dg .25s var(--ease)}@keyframes dg{from{transform:translateY(.3em)}}
+/* Sync-Fehler: roter Punkt am Kürzel */
+#o-me{position:relative}#o-me.err::after{content:"";position:absolute;top:8px;right:7px;width:9px;height:9px;border-radius:50%;background:var(--down);border:1.5px solid #1c1c1e}
+/* Desktop-Elemente aus, Zugangsdaten-Fenster und Rückfragen im iPhone-Stil */
+#topbar,#content,#form-sheet,#form-overlay,.dt{display:none!important}
+.icon{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#set-sheet .sheet-top{touch-action:none}
+#set-sheet .sheet-head{display:grid;grid-template-columns:44px 1fr 44px;align-items:center;margin-bottom:14px}#set-sheet .sheet-head h2{padding:0}
+#set-sheet .tb{width:44px;height:44px;border-radius:50%;background:var(--raise);display:grid;place-items:center}
+#set-sheet .group{background:var(--card);border-radius:18px;margin:8px 0}
+#set-sheet .row{padding:6px 16px;gap:12px;min-height:56px}#set-sheet .row+.row{border-top:.5px solid var(--line)}#set-sheet .row label{flex:none;color:var(--ink2)}
+#set-sheet .eye{width:36px;height:44px;margin-right:-8px;display:grid;place-items:center;color:var(--ink2)}
+.masked{-webkit-text-security:disc}.masked.show{-webkit-text-security:none}
+#set-sheet .btn{background:#fff;color:#000;border-radius:26px;height:52px;width:100%;font-size:16px;font-weight:600}
+.f-msg{text-align:center;color:var(--ink2);font-size:14px;min-height:20px;margin:12px 8px}.f-msg.err{color:var(--down)}.f-msg.ok{color:var(--up)}
+#alert-overlay{z-index:50}
+#alert{position:fixed;z-index:51;left:50%;top:45%;width:min(320px,calc(100% - 48px));padding:24px 16px 16px;background:#1f1f22;border:.5px solid rgba(255,255,255,.14);border-radius:32px;opacity:0;visibility:hidden;transform:translate(-50%,-50%) scale(1.05);transition:opacity .2s,transform .25s var(--ease),visibility 0s .2s}
+#alert.open{opacity:1;visibility:visible;transform:translate(-50%,-50%);transition-delay:0s}
+#alert h2{font-size:17px;font-weight:600;padding:0 8px}#alert p{color:var(--ink2);padding:4px 8px 0;overflow-wrap:anywhere}
+#alert input{width:100%;height:46px;margin-top:16px;padding:0 14px;border-radius:13px;background:var(--raise);font-size:16px;outline:0}
+.alert-btns{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:20px}.alert-btns button{height:50px;border-radius:25px;background:var(--raise);font-weight:500}
+#alert-ok{background:#fff;color:#000;font-weight:600}#alert-ok.danger{background:#d92b1c;color:#fff}
+}
+</style>
+<!-- Querformat auf dem Handy gesperrt: iOS kann die Drehung einer Web-App nicht festhalten, daher deckt ein Hinweis alles ab -->
+<style>
+#turn{display:none}
+@media (orientation:landscape) and (max-height:500px) and (hover:none) and (pointer:coarse){
+  #turn{position:fixed;inset:0;z-index:100;display:grid;place-content:center;justify-items:center;gap:14px;background:#000;color:#fff;
+    font:500 17px -apple-system,BlinkMacSystemFont,"SF Pro Text",sans-serif;text-align:center}
+  #turn svg{width:44px;height:44px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+  body>:not(#turn){visibility:hidden}
+}
+</style>
+</head>
+<body>
+<div id="turn" role="alert"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/></svg>Bitte das iPhone hochkant halten</div>
+<header id="topbar">
+  <div class="avatar solid">
+    <span id="person-avatar" aria-hidden="true">&ndash;</span>
+    <select id="person-select" aria-label="Person wählen"></select>
+  </div>
+  <div id="nav-title" aria-hidden="true"><b>Bitcoin</b><span id="nav-value"></span></div>
+  <div class="toolbar solid">
+    <button type="button" class="tb" id="theme-toggle" aria-label="Design wechseln">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path class="solid" d="M12 3.5a8.5 8.5 0 0 0 0 17z"/></svg>
+    </button>
+    <button type="button" class="tb" id="settings-btn" aria-label="Einstellungen, Sync und Daten">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle class="solid" cx="5" cy="12" r="1.9"/><circle class="solid" cx="12" cy="12" r="1.9"/><circle class="solid" cx="19" cy="12" r="1.9"/></svg>
+      <i class="dot" id="sync-dot"></i>
+    </button>
+  </div>
+  <button type="button" id="fab" aria-label="Neue Bewegung erfassen"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+  <span id="sync-text" class="sr-only" role="status">Lokal</span>
+</header>
+
+<div id="skeleton">
+  <svg class="spin" viewBox="0 0 24 24" aria-hidden="true"><g stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+    <path d="M12 3v4" opacity=".125"/><path d="M12 3v4" opacity=".25" transform="rotate(45 12 12)"/><path d="M12 3v4" opacity=".375" transform="rotate(90 12 12)"/>
+    <path d="M12 3v4" opacity=".5" transform="rotate(135 12 12)"/><path d="M12 3v4" opacity=".625" transform="rotate(180 12 12)"/><path d="M12 3v4" opacity=".75" transform="rotate(225 12 12)"/>
+    <path d="M12 3v4" opacity=".875" transform="rotate(270 12 12)"/><path d="M12 3v4" transform="rotate(315 12 12)"/></g></svg>
+  <div id="sk-note">Lade Kursdaten &hellip;</div>
+</div>
+
+<main id="content" hidden>
+  <section class="hero" aria-label="BTC-Bestand und Portfoliowert">
+    <h1><span class="sr-only">Bitcoin-Bestand </span>&#8383; <span id="k-btc-head">–</span></h1>
+    <div class="hero-value"><span id="k-wert">–</span></div>
+    <div class="hero-sub"><span class="hero-pct" id="k-pnl-pct"></span><span id="stand"></span></div>
+  </section>
+
+  <div class="blocks">
+    <section class="block wide" data-view="wert">
+      <h2 class="sec">Wertentwicklung</h2>
+      <div class="chart card">
+        <div class="scrub" id="scrub-wert"></div>
+        <div class="seg" data-chart="wert" role="group" aria-label="Zeitraum Wertentwicklung"></div>
+        <div class="chart-wrap"><canvas id="chartWert" role="img"></canvas></div>
+        <div class="legend"><span><i id="legend-wert-dot" style="background:var(--pos)"></i>Portfoliowert</span><span id="legend-inv-wrap"><i style="background:var(--ch-gray)"></i>Investiert <span id="legend-inv"></span></span><span id="legend-base" hidden><i class="dots" id="legend-base-icon"></i><span id="legend-base-name">Startwert</span> <span id="legend-base-val"></span></span></div>
+      </div>
+    </section>
+
+    <section class="block" data-view="preis">
+      <h2 class="sec">Bitcoin-Kurs</h2>
+      <div class="chart card">
+        <div class="chart-head">
+          <div class="scrub" id="scrub-preis"></div>
+          <button type="button" class="switch" id="buys-toggle" role="switch" aria-checked="false" aria-label="Käufe und Ø Kaufkurs anzeigen"></button>
+        </div>
+        <div class="seg" data-chart="preis" role="group" aria-label="Zeitraum Bitcoin-Kurs"></div>
+        <div class="chart-wrap"><canvas id="chartPreis" role="img"></canvas></div>
+        <div class="legend"><span id="legend-kurs"><i id="legend-kurs-dot" style="background:var(--pos)"></i>Kurs</span><span id="legend-start"><i class="dots"></i>Startkurs</span><span id="legend-buys"><i style="background:var(--label)"></i>Kauf</span><span id="legend-avg"><i class="dash" style="background:var(--ch-gray)"></i>&Oslash; Kaufkurs</span></div>
+      </div>
+    </section>
+
+    <section class="block" data-view="sats">
+      <h2 class="sec">Stack</h2>
+      <div class="chart card">
+        <div class="scrub" id="scrub-sats"></div>
+        <div class="seg" data-chart="sats" role="group" aria-label="Zeitraum Stack"></div>
+        <div class="chart-wrap"><canvas id="chartSats" role="img"></canvas></div>
+        <div class="legend"><span><i style="background:var(--btc)"></i>Bestand</span><span id="legend-1btc"><i class="dots"></i>Wholecoiner</span></div>
+      </div>
+    </section>
+
+    <section class="block wide" data-view="kpi">
+      <h2 class="sec">Kennzahlen</h2>
+      <div class="kpis card">
+        <div class="kpi"><div class="kpi-l">Investiert</div><div class="kpi-r"><b id="k-inv"></b><span id="k-pnl">–</span></div></div>
+        <div class="kpi"><div class="kpi-l">Allzeithoch<small id="k-ath-date"></small></div><div class="kpi-r"><b id="k-ath"></b><span id="k-ath-sub"></span></div></div>
+        <div class="kpi"><div class="kpi-l" id="k-kurs-sub">Live-Kurs</div><div class="kpi-r"><b id="k-kurs"></b></div></div>
+        <div class="kpi"><div class="kpi-l">&Oslash; Kaufkurs</div><div class="kpi-r"><b id="k-eca"></b></div></div>
+      </div>
+    </section>
+
+    <section class="block wide" data-view="tx">
+      <h2 class="sec">Bewegungen<span id="tx-count"></span></h2>
+      <div class="card">
+        <table><tbody id="tx-body"></tbody></table>
+        <button type="button" class="row" id="tx-more" hidden>Alle anzeigen</button>
+      </div>
+    </section>
+  </div>
+</main>
+
+<!-- ══════ iPhone-Ansicht ══════ -->
+<div id="phone" hidden>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol><symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
+<symbol id="x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol><symbol id="dn" viewBox="0 0 24 24"><path d="M6 9.5l6 6 6-6"/></symbol>
+<symbol id="in" viewBox="0 0 24 24"><path d="M12 4.5v15M6 13.5l6 6 6-6"/></symbol><symbol id="out" viewBox="0 0 24 24"><path d="M12 19.5v-15M6 10.5l6-6 6 6"/></symbol>
+<symbol id="line" viewBox="0 0 24 24"><path d="M3.5 17l5.5-6 4 3.5 7.5-8"/></symbol><symbol id="lay" viewBox="0 0 24 24"><path d="M12 4 4 8.2l8 4.2 8-4.2zM4 12.4l8 4.2 8-4.2M4 16.4l8 4.1 8-4.1"/></symbol>
+<symbol id="flag" viewBox="0 0 24 24"><path d="M6 21V4h11l-2.5 4L17 12H6"/></symbol><symbol id="avg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6.5"/><path d="M5 19 19 5"/></symbol>
+<symbol id="top" viewBox="0 0 24 24"><path d="M5 5h14M12 20V9.5M7 14l5-5 5 5"/></symbol><symbol id="sum" viewBox="0 0 24 24"><rect x="4" y="6" width="16" height="12" rx="2.5"/><path d="M4 10.5h16"/></symbol>
+<symbol id="shut" viewBox="0 0 24 24"><path d="M3 9.500c2.300 3.500 5.400 5.200 9 5.200s6.700-1.700 9-5.200M12 15v4M6.500 13.200l-2.200 3.200M17.500 13.200l2.200 3.200"/></symbol><symbol id="dots" viewBox="0 0 24 24"><path d="M5.500 12h.01M12 12h.01M18.500 12h.01" stroke-width="2.600"/></symbol><symbol id="shk" viewBox="0 0 24 24"><rect x="8" y="4" width="8" height="16" rx="2"/><path d="M4.500 8.500v7M19.500 8.500v7"/></symbol><symbol id="pen" viewBox="0 0 24 24"><path d="M4.500 19.500l1-4L16 5l3 3L8.500 18.500z"/></symbol><symbol id="fav" viewBox="0 0 24 24"><path d="M12 3.8l2.5 5.2 5.7.7-4.2 3.9 1.1 5.6L12 16.4l-5.1 2.8 1.1-5.6-4.2-3.9 5.7-.7z" stroke-linejoin="round"/></symbol><symbol id="find" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></symbol><symbol id="r" viewBox="0 0 24 24"><path d="M9.5 6l6 6-6 6"/></symbol>
+<symbol id="sync" viewBox="0 0 24 24"><path d="M5 10a7.5 7.5 0 0 1 13.5-2M19 4v4.5h-4.5M19 14a7.5 7.5 0 0 1-13.5 2M5 20v-4.5h4.5"/></symbol><symbol id="key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M11 12l8-8M16 7l3 3"/></symbol>
+<symbol id="copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M4 15V6.500A2.500 2.500 0 0 1 6.500 4H15"/></symbol><symbol id="cut" viewBox="0 0 24 24"><path d="M9 15l6-6M8 10l-2.500 2.500a4 4 0 0 0 5.600 5.600L13.500 16M16 14l2.500-2.500a4 4 0 0 0-5.600-5.600L10.500 8"/></symbol>
+<symbol id="shr" viewBox="0 0 24 24"><path d="M12 14.5V3.500M8 7l4-3.800L16 7M8 10.500H6.500a1.500 1.500 0 0 0-1.500 1.500v7a1.500 1.500 0 0 0 1.500 1.500h11a1.500 1.500 0 0 0 1.500-1.500v-7a1.500 1.500 0 0 0-1.500-1.500H16"/></symbol><symbol id="add2" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8.500v7M8.500 12h7"/></symbol><symbol id="ok" viewBox="0 0 24 24"><path d="M5.500 12.500l4.500 4.500 8.500-10"/></symbol><symbol id="hlp" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.500"/><path d="M9.600 9.700a2.450 2.450 0 1 1 3.500 2.300c-.7.350-1.100.8-1.100 1.600M12 16.600h.01"/></symbol>
+<symbol id="eye" viewBox="0 0 24 24"><path d="M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12z"/><circle cx="12" cy="12" r="2.800"/></symbol>
+</defs></svg>
+<div class="wrap" id="home">
+  <header class="bar">
+    <button class="rd" id="add" aria-label="Neue Bewegung erfassen"><svg class="i"><use href="#plus"/></svg></button><span><span class="pil" id="pil" hidden><svg aria-hidden="true"><use href="#shut"/></svg>Verdeckt</span></span>
+    <div class="cap"><button id="o-act" aria-label="Bewegungen"><svg class="i"><use href="#clock"/></svg></button><button id="o-me" aria-label="Profil und Einstellungen"><span class="ava"></span></button></div>
+  </header>
+  <main id="t-btc" hidden>
+    <section class="hero"><small id="h1s"></small><span class="numw"><span class="num" id="h1n" style="display:block"></span><input type="checkbox" switch class="hid" aria-label="Beträge ausblenden"></span></section>
+    <div class="stack">
+      <button class="card card-tap grow" data-open="preis" aria-label="Bitcoin-Kurs öffnen"><span class="hd"><span class="ic">₿</span><span><b id="c-p"></b><span id="c-ps"></span></span></span><svg class="mini" id="m-preis"></svg></button>
+      <button class="card card-tap grow" data-open="wert" aria-label="Wertentwicklung öffnen"><span class="hd"><span class="ic"><svg class="i"><use href="#line"/></svg></span><span><b id="c-w"></b><span id="c-ws"></span></span></span><svg class="mini" id="m-wert"></svg></button>
+    </div>
+  </main>
+  <main id="t-eur">
+    <section class="hero"><small id="h2s"></small><span class="numw"><span class="num" id="h2n" style="display:block"></span><input type="checkbox" switch class="hid" aria-label="Beträge ausblenden"></span></section>
+    <div class="stack">
+      <button class="card card-tap grow" data-open="stack" aria-label="Stack öffnen"><span class="hd"><span class="ic"><svg class="i"><use href="#lay"/></svg></span><span><b id="c-s"></b></span></span><svg class="mini" id="m-stack"></svg><span class="wc"><span class="wo" id="w-o" role="img" aria-label="Wholecoiner" hidden></span><span class="wl" id="w-l"><b id="w-a"></b><span id="w-b"></span></span><span class="prog"><i id="w-p"></i></span></span></button>
+      <div class="two" id="tiles"></div>
+    </div>
+  </main>
+</div>
+<nav id="tabs" aria-label="Ansicht"><div class="lab" id="base"><button data-t="eur" aria-pressed="true"><b>₿</b>Portfolio</button><button data-t="btc" aria-pressed="false"><b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l5-6 4 3 6-8 3 3"/></svg></b>Charts</button></div><div id="lens" aria-hidden="true"><div class="mid"></div><div class="rim"></div></div></nav>
+<section class="page" id="detail" aria-label="Diagramm"><div class="wrap">
+  <header class="bar"><button class="rd" data-close aria-label="Schließen"><svg class="i"><use href="#x"/></svg></button><h2 id="d-t"></h2><button class="rd" id="d-o" aria-label="Diagrammeinstellungen"><svg class="i"><use href="#dots"/></svg></button></header>
+  <div class="hero"><small id="d-c"></small><div class="num" id="d-n"></div><div class="sub"><span id="d-p"></span><span class="mut" id="d-d"></span></div></div>
+  <svg id="big" role="img"></svg>
+  <div class="stack" style="padding-top:26px"><div class="seg" id="seg" role="group" aria-label="Zeitraum"></div><div class="card out" id="d-kv"></div></div>
+</div></section>
+<section class="page" id="act" aria-label="Bewegungen"><div class="wrap">
+  <header class="bar"><button class="rd" data-close aria-label="Schließen"><svg class="i"><use href="#x"/></svg></button><h2>Bewegungen</h2><button class="rd" data-new="kauf" aria-label="Neue Bewegung"><svg class="i"><use href="#plus"/></svg></button></header>
+  <div class="chips"><span class="chip"><span id="f-tl">Typ</span><svg class="i"><use href="#dn"/></svg><select id="f-typ" aria-label="Typ filtern"></select></span><span class="chip"><span id="f-jl">Jahr</span><svg class="i"><use href="#dn"/></svg><select id="f-jahr" aria-label="Jahr filtern"></select></span><span class="chip"><span id="f-pl"></span><svg class="i"><use href="#dn"/></svg><select class="psel" aria-label="Person wählen"></select></span></div>
+  <div id="list"></div>
+</div><label class="srch"><svg class="i"><use href="#find"/></svg><input id="q" type="search" placeholder="Betrag, Notiz, Kürzel" aria-label="Bewegungen durchsuchen"></label></section>
+<section class="page" id="me" aria-label="Profil"><div class="wrap">
+  <header class="bar"><button class="rd" data-close aria-label="Schließen"><svg class="i"><use href="#x"/></svg></button><h2>Profil</h2><span></span></header>
+  <div class="stack" style="padding-top:16px"><div class="card me"><div style="display:flex;justify-content:space-between;align-items:flex-end"><div><span class="chip" style="background:none;border:0;padding:0">Person wechseln<svg class="i"><use href="#dn"/></svg><select class="psel" aria-label="Person wechseln"></select></span><span class="nmr"><label class="nm"><input id="me-n" aria-label="Name ändern" maxlength="12" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="done"><svg class="i"><use href="#pen"/></svg></label><button class="fav" id="me-fav" type="button" aria-pressed="false" aria-label="Als Favorit festlegen"><svg class="i"><use href="#fav"/></svg></button></span></div><span class="ava"></span></div><div class="two" style="margin-top:22px"><button class="bt" data-act="backup">Backup sichern</button><button class="bt" data-act="import">Backup laden</button></div><small class="mut" id="me-b" style="display:block;padding-top:12px;text-align:center"></small></div></div>
+  <div class="stack" id="me-w" style="padding-top:8px" hidden><div class="card pad wrn"><b>Token abgelaufen</b><p>Neue Bewegungen werden nicht mehr bei GitHub gesichert. Auf diesem Handy ist alles da.</p><button class="bt w" data-act="tok">So erneuerst du ihn</button></div></div>
+  <div id="me-l"></div>
+  <p class="ver" id="me-v"></p>
+</div></section>
+<section class="page" id="help" aria-label="Anleitung"><div class="wrap">
+  <header class="bar"><button class="rd" data-close aria-label="Schließen"><svg class="i"><use href="#x"/></svg></button><h2>Anleitung</h2><span></span></header>
+  <div id="help-l"></div>
+</div></section>
+<section class="page" id="start" aria-label="Willkommen"><div class="wrap"></div></section>
+<div class="ov" id="ov"></div>
+<div class="sheet" id="form" role="dialog" aria-modal="true" aria-labelledby="fo-t"><button class="grab" data-x aria-label="Schließen"></button><h2 id="fo-t"></h2>
+  <div class="seg" id="fo-typ"></div><div class="seg" id="fo-dir" style="margin-top:8px"><button data-d="1">Eingang</button><button data-d="-1">Ausgang</button></div>
+  <div class="card"><div class="kv"><label for="i-p">Person</label><select id="i-p"></select></div><div class="kv"><label for="i-d">Datum</label><input id="i-d" type="date"></div><div class="kv" id="r-e"><label for="i-e" id="l-e">Euro</label><input id="i-e" inputmode="decimal" placeholder="z. B. 100"></div><div class="kv"><label for="i-s">Sats</label><input id="i-s" inputmode="numeric" placeholder="leer = aus Kurs"></div><div class="kv"><label for="i-w">Wer</label><input id="i-w" maxlength="3" placeholder="Kürzel, optional"></div><div class="kv"><label for="i-n">Notiz</label><input id="i-n" placeholder="optional"></div></div>
+  <p id="fo-m" role="status"></p><button class="bt w" id="save">Speichern</button><button class="bt" id="del" style="margin-top:8px;border-radius:26px;color:#ff6b54">Bewegung löschen</button></div>
+<div class="sheet" id="opts" role="dialog" aria-modal="true" aria-labelledby="op-t"><button class="grab" data-x aria-label="Schließen"></button><h2 id="op-t">Diagrammeinstellungen</h2><div class="card out" id="op-l"></div></div>
+</div>
+
+<!-- ── Sheet: Bewegung erfassen/bearbeiten ── -->
+<div class="overlay" id="form-overlay"></div>
+<div class="sheet" id="form-sheet" role="dialog" aria-modal="true" aria-labelledby="form-title">
+  <div class="sheet-top"><i class="grab"></i><div class="sheet-head">
+    <button type="button" class="tb" data-close="form" aria-label="Abbrechen"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg></button>
+    <h2 id="form-title">Neue Bewegung</h2>
+    <button type="button" class="tb go" id="f-save" aria-label="Speichern"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 12.5l4.5 4.5 8.5-10"/></svg></button>
+  </div></div>
+  <div class="seg" id="typ-seg" role="group" aria-label="Typ">
+    <button type="button" data-typ="kauf">Kauf</button>
+    <button type="button" data-typ="verkauf">Verkauf</button>
+    <button type="button" data-typ="transfer">Transfer</button>
+    <button type="button" data-typ="gebuehr">Geb&uuml;hr</button>
+    <button type="button" data-typ="geschenk">Geschenk</button>
+  </div>
+  <div class="seg" id="dir-seg" role="group" aria-label="Richtung" style="--n:2" hidden>
+    <button type="button" data-dir="in">Eingang (+)</button>
+    <button type="button" data-dir="out">Ausgang (&minus;)</button>
+  </div>
+  <div class="group">
+    <div class="row"><label for="f-person">Person</label><select id="f-person"></select></div>
+    <div class="row"><label for="f-date">Datum</label><input type="date" id="f-date"></div>
+    <div class="row"><label for="f-eur" id="f-eur-label">Euro</label><input type="text" id="f-eur" inputmode="decimal" placeholder="z. B. 100"></div>
+    <div class="row"><label for="f-sats">Sats</label><input type="text" id="f-sats" inputmode="numeric" placeholder="leer = aus Kurs"></div>
+    <div class="row"><label for="f-who">Wer</label><input type="text" id="f-who" maxlength="3" placeholder="K&uuml;rzel, optional"></div>
+    <div class="row"><label for="f-label">Notiz</label><input type="text" id="f-label" placeholder="optional"></div>
+  </div>
+  <p class="note" id="f-hint"></p>
+  <div class="f-msg" id="f-msg"></div>
+  <div class="group" id="f-delete-group" hidden><button type="button" class="row danger" id="f-delete">Bewegung l&ouml;schen</button></div>
+</div>
+
+<!-- ── Sheet: Einstellungen (Sync, Daten) ── -->
+<div class="overlay" id="set-overlay"></div>
+<div class="sheet" id="set-sheet" role="dialog" aria-modal="true" aria-labelledby="set-title">
+  <div class="sheet-top"><i class="grab"></i><div class="sheet-head">
+    <button type="button" class="tb" data-close="set" aria-label="Schließen"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg></button>
+    <h2 id="set-title">Einstellungen</h2>
+  </div></div>
+  <div class="group dt"><button type="button" class="row" id="s-paste">Einrichtungs-Code einf&uuml;gen</button></div>
+  <p class="note dt">Am anderen Ger&auml;t unter &bdquo;Einrichtungs-Code kopieren&ldquo; erzeugt &ndash; verbindet ohne Tippen.</p>
+  <div class="group">
+    <div class="row"><label for="s-token">GitHub-Token</label><input type="text" class="masked" id="s-token" name="cfg-a" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" placeholder="ghp_&hellip;"><button type="button" class="eye" data-eye="s-token" aria-label="Token anzeigen"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
+    <div class="row"><label for="s-gist">Gist-ID</label><input type="text" id="s-gist" name="cfg-b" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" placeholder="leer = neu anlegen"></div>
+    <div class="row"><label for="s-pass">Passwort</label><input type="text" class="masked" id="s-pass" name="cfg-c" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" placeholder="auf allen Ger&auml;ten gleich"><button type="button" class="eye" data-eye="s-pass" aria-label="Passwort anzeigen"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
+  </div>
+  <p class="note">Alles bleibt nur auf diesem Ger&auml;t gespeichert. Das Passwort verschl&uuml;sselt deine Daten, bevor sie zu GitHub gehen.</p>
+  <button type="button" class="btn" id="s-connect">Verbinden &amp; synchronisieren</button>
+  <div class="f-msg" id="s-msg"></div>
+  <div class="group dt">
+    <button type="button" class="row" id="s-copycode">Einrichtungs-Code kopieren</button>
+    <button type="button" class="row" id="s-sync-now">Jetzt synchronisieren</button>
+  </div>
+  <div class="group dt">
+    <button type="button" class="row" id="s-backup">Backup herunterladen (unverschl&uuml;sselt)</button>
+    <button type="button" class="row" id="import-btn">Daten importieren</button>
+  </div>
+  <p class="note dt">Kursdaten: Coinbase (BTC/EUR). Daten werden verschl&uuml;sselt synchronisiert.</p>
+  <input type="file" id="import-input" accept=".json,.csv,text/csv,application/json" hidden>
+  <div class="group dt"><button type="button" class="row danger" id="s-disconnect">Sync auf diesem Ger&auml;t trennen</button></div>
+</div>
+
+<!-- ── Hinweis-Dialog ── -->
+<div class="overlay" id="alert-overlay"></div>
+<div id="alert" role="alertdialog" aria-modal="true" aria-labelledby="alert-title">
+  <h2 id="alert-title"></h2>
+  <p id="alert-text"></p>
+  <input type="text" id="alert-input" autocomplete="off" autocapitalize="none" spellcheck="false" hidden>
+  <div class="alert-btns"><button type="button" id="alert-cancel">Abbrechen</button><button type="button" id="alert-ok">OK</button></div>
+</div>
+
+<div id="toast" class="glass" role="status"></div>
+
+<script>
+"use strict";
+/* ═══════════ Helfer ═══════════ */
+const $ = id => document.getElementById(id);
+const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
+const esc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+const DAY = 864e5;
+const num = (v, d = 2) => Number(v).toLocaleString("de-DE", { minimumFractionDigits: d, maximumFractionDigits: d });
+const sign = v => (v >= 0 ? "+" : "");
+const fmtEur = v => num(v) + " €";
+const fmtPct = v => sign(v) + num(v) + " %";
+const fmtInt = v => Math.round(v).toLocaleString("de-DE");
+/* Kompakte Y-Achse: 70.000 → „70k"; bei Schritten unter 1.000 mit Nachkommastelle („3,6k"), damit sich nichts wiederholt */
+const fmtAxisK = step => v => (!isFinite(v) ? "" : Math.abs(v) < 1000 ? fmtInt(v)
+  : (v / 1000).toLocaleString("de-DE", { maximumFractionDigits: step < 1000 ? 1 : 0 }) + "k");
+const fmtDate = ts => new Date(ts).toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: "2-digit" });
+const fmtMonth = ts => new Date(ts).toLocaleDateString("de-DE", { month: "short", year: "2-digit" });
+const dayTs = d => new Date(d + "T00:00:00Z").getTime();
+const today = () => new Date().toISOString().slice(0, 10);
+/* iPhone-Ansicht aktiv? (eigenes Skript am Dateiende: window.Phone) */
+const phoneMq = matchMedia("(max-width: 699.98px)");
+const isPhone = () => phoneMq.matches;
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+function toast(msg) {
+  const t = $("toast");
+  t.textContent = msg;
+  t.classList.add("show");
+  clearTimeout(t.__tm);
+  t.__tm = setTimeout(() => t.classList.remove("show"), 2600);
+}
+const setMsg = (id, t, cls) => { $(id).textContent = t; $(id).className = "f-msg " + (cls || ""); };
+/* Zahl mit deutschem Format einlesen ("1.234,56" oder "1234.56") */
+function parseNum(s) {
+  s = String(s || "").trim().replace(/\s|€/g, "");
+  if (!s) return NaN;
+  if (/,\d*$/.test(s)) s = s.replace(/\./g, "").replace(",", ".");
+  else if (/^\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, "");
+  else s = s.replace(",", ".");
+  return parseFloat(s);
+}
+/* Segmented Control: Auswahl setzen (Schieber wandert per CSS-Variable --i) */
+function segPick(seg, btn) {
+  const bs = $$("button", seg);
+  bs.forEach(b => { b.classList.toggle("sel", b === btn); b.setAttribute("aria-pressed", b === btn); });
+  seg.style.setProperty("--i", bs.indexOf(btn));
+}
+/* Hinweis-Dialog statt confirm()/prompt(): liefert true/false bzw. mit input den Text oder null */
+let alertDone = null;
+function ask({ title, text = "", ok = "OK", danger = false, input = false, value = "" }) {
+  return new Promise(resolve => {
+    const inp = $("alert-input");
+    $("alert-title").textContent = title;
+    $("alert-text").textContent = text;
+    $("alert-text").hidden = !text;
+    $("alert-ok").textContent = ok;
+    $("alert-ok").classList.toggle("danger", danger);
+    inp.hidden = !input;
+    inp.value = value;
+    ["alert", "alert-overlay"].forEach(id => $(id).classList.add("open"));
+    alertDone = yes => {
+      alertDone = null;
+      ["alert", "alert-overlay"].forEach(id => $(id).classList.remove("open"));
+      resolve(input ? (yes ? inp.value.trim() : null) : yes);
+    };
+    (input ? inp : $("alert-ok")).focus();
+    if (input && value) inp.select();
+  });
+}
+$("alert-ok").addEventListener("click", () => alertDone && alertDone(true));
+$("alert-cancel").addEventListener("click", () => alertDone && alertDone(false));
+$("alert-input").addEventListener("keydown", e => { if (e.key === "Enter" && alertDone) alertDone(true); });
+
+/* ═══════════ Datenspeicher (Bewegungen) ═══════════
+   Bewegung: { id, person, date "YYYY-MM-DD", typ, sats (±Delta),
+               eur (±Delta auf "Investiert"), who, label, mod, del }
+   Vorzeichen sind im Datensatz enthalten – Kauf: sats+ eur+,
+   Verkauf: sats− eur−, Gebühr: sats−, Geschenk: sats+, Transfer: ±. */
+const LS_STORE = "btc-dash-store-v3";
+const LS_SET   = "btc-dash-sync-v1";
+const LS_HIST  = "btc-dash-hist-v1";
+const LS_THEME = "btc-glass-theme";
+const LS_BACKUP = "btc-dash-lastbackup";
+const LS_BUYS  = "btc-dash-buys-v1"; /* Kurs-Diagramm: Käufe und Ø Kaufkurs anzeigen ("1" = an; Standard: aus) */
+const TYP_NAME = { kauf: "Kauf", verkauf: "Verkauf", transfer: "Transfer", gebuehr: "Gebühr", geschenk: "Geschenk" };
+const TX_PREVIEW = 5; /* Desktop: so viele Bewegungen zeigt die Liste, bis „Alle anzeigen" getippt wird */
+
+/* Bewegungen aus Backup, Sync und Gerätespeicher nie ungeprüft übernehmen: nur bekannte Felder, echte Zahlen, gültiges Datum.
+   Sonst könnte eine manipulierte Datei Code in die Seite schleusen oder die Summen zerstören. Unbrauchbares → null */
+const textOf = (v, n) => (v == null || typeof v === "object" ? "" : String(v).slice(0, n));
+const numOf = v => (typeof v === "number" || (typeof v === "string" && v.trim()) ? Number(v) : NaN);
+function cleanMov(m) {
+  if (!m || typeof m !== "object") return null;
+  const id = textOf(m.id, 300), person = textOf(m.person, 60), date = textOf(m.date, 10);
+  const sats = numOf(m.sats), eur = m.eur == null || m.eur === "" ? 0 : numOf(m.eur);
+  if (!id || !person.trim() || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !isFinite(dayTs(date))) return null;
+  if (!(Math.abs(sats) <= 21e14) || !(Math.abs(eur) <= 1e12)) return null;
+  /* Gelöscht heißt gelöscht: Es bleibt nur die Kennung, damit der Sync die Löschung weitergibt; Betrag, Notiz und Datum entfallen */
+  if (numOf(m.del) > 0) return { id, person: "–", date: "2000-01-01", typ: "transfer", sats: 0, eur: 0, who: "", label: "", mod: numOf(m.mod) || 0, del: numOf(m.del) };
+  const typ = Object.keys(TYP_NAME).includes(m.typ) ? m.typ : eur > 0 ? "kauf" : sats < 0 ? "transfer" : "geschenk";
+  return { id, person, date, typ, sats, eur, who: textOf(m.who, 20), label: textOf(m.label, 500), mod: numOf(m.mod) || 0, del: numOf(m.del) || 0 };
+}
+const cleanMovs = a => (Array.isArray(a) ? a.map(cleanMov).filter(Boolean) : []);
+
+let STORE = { schema: 3, updatedAt: 0, movements: [] };
+try {
+  const raw = localStorage.getItem(LS_STORE), o = JSON.parse(raw);
+  if (o && Array.isArray(o.movements)) {
+    STORE = { schema: 3, updatedAt: numOf(o.updatedAt) || 0, movements: cleanMovs(o.movements) };
+    /* Fiel etwas durch die Prüfung, bleibt der ursprüngliche Stand als Kopie auf dem Gerät */
+    if (STORE.movements.length < o.movements.length) localStorage.setItem(LS_STORE + "-alt", raw);
+  }
+} catch (e) {}
+function saveStore() {
+  STORE.updatedAt = Date.now();
+  try { localStorage.setItem(LS_STORE, JSON.stringify(STORE)); } catch (e) {}
+}
+const liveMovs = () => STORE.movements.filter(m => !m.del);
+/* Reihenfolge der Personen ohne fest eingetragene Namen im Code: meiste Bewegungen zuerst, dann früheste Bewegung, dann Name */
+function personList() {
+  const st = new Map();
+  for (const m of liveMovs()) {
+    const x = st.get(m.person) || { n: 0, d: m.date };
+    x.n++; if (m.date < x.d) x.d = m.date;
+    st.set(m.person, x);
+  }
+  return [...st.keys()].sort((a, b) => st.get(b).n - st.get(a).n ||
+    (st.get(a).d < st.get(b).d ? -1 : st.get(a).d > st.get(b).d ? 1 : 0) || a.localeCompare(b, "de"));
+}
+function upsertMov(m) {
+  m.mod = Date.now();
+  const i = STORE.movements.findIndex(x => x.id === m.id);
+  if (i >= 0) STORE.movements[i] = m; else STORE.movements.push(m);
+  saveStore();
+  markDirty();
+}
+function deleteMov(id) {
+  const i = STORE.movements.findIndex(x => x.id === id), t = Date.now();
+  if (i >= 0) { STORE.movements[i] = cleanMov({ ...STORE.movements[i], mod: t, del: t }); saveStore(); markDirty(); }
+}
+/* Alt-Datensatz (Zeile aus CSV/Migration) → Bewegung mit stabiler ID */
+function rowToMov(person, r, idx) {
+  let typ;
+  if (r.eur > 0 && r.sats > 0) typ = "kauf";
+  else if (r.sats < 0) typ = /consolidation|fee|geb/i.test(r.label || "") ? "gebuehr" : "transfer";
+  else typ = (r.label ? "geschenk" : "kauf");
+  return { id: "mig-" + person.replace(/\W/g, "_") + "-" + idx + "-" + r.date + "-" + r.sats,
+    person, date: r.date, typ, sats: r.sats, eur: r.eur || 0,
+    who: r.who || "", label: r.label || "", mod: 1, del: 0 };
+}
+function importTables(tables) {
+  let n = 0;
+  for (const p of Object.keys(tables)) {
+    (tables[p] || []).forEach((r, i) => {
+      const m = cleanMov(rowToMov(p, r || {}, i));
+      if (m && !STORE.movements.some(x => x.id === m.id)) { STORE.movements.push(m); n++; }
+    });
+  }
+  if (n) { saveStore(); markDirty(); }
+  return n;
+}
+/* Numbers-CSV parsen */
+function parseCsvAll(text) {
+  const headerName = l => {
+    const s = l.trim();
+    if (!s || s.includes(";") || /^\d{2}\/\d{2}\/\d{2}/.test(s)) return null;
+    const m = s.match(/^(.+?):\s/);
+    return (m ? m[1] : s).trim();
+  };
+  const sections = {};
+  let current = null;
+  for (const line of text.split(/\r?\n/)) {
+    const h = headerName(line);
+    if (h) { current = h; sections[current] = []; continue; }
+    if (current) sections[current].push(line);
+  }
+  const parseRows = scope => {
+    const rows = [];
+    for (const line of scope) {
+      const parts = line.split(";").map(p => p.trim());
+      const di = parts.findIndex(p => /^\d{2}\/\d{2}\/\d{2}$/.test(p));
+      if (di < 0) continue;
+      const rest = parts.slice(di + 1).filter(p => p !== "");
+      if (!rest.length || !/^-?[\d.]+$/.test(rest[0])) continue;
+      const sats = parseInt(rest[0].replace(/\./g, ""), 10);
+      if (!isFinite(sats)) continue;
+      const eurField = rest[1] || "";
+      const m = eurField.match(/^([\d.,]+)\s*€?$/);
+      const eur = m ? parseFloat(m[1].replace(/\./g, "").replace(",", ".")) : 0;
+      const label = m || !eurField ? null : eurField;
+      const [dd, mm, yy] = parts[di].split("/");
+      const row = { date: "20" + yy + "-" + mm + "-" + dd, sats, eur, label };
+      if (di >= 1 && /^[A-ZÄÖÜ]$/.test(parts[0])) row.who = parts[0];
+      rows.push(row);
+    }
+    return rows;
+  };
+  const tables = {};
+  for (const n of Object.keys(sections)) {
+    const rows = parseRows(sections[n]);
+    if (rows.length) tables[n] = rows;
+  }
+  if (!Object.keys(tables).length) throw new Error("Keine Einträge in der Datei gefunden.");
+  return tables;
+}
+
+/* ═══════════ Verschlüsselung (AES-GCM, Schlüssel aus Passwort) ═══════════ */
+const b64 = a => btoa(String.fromCharCode(...new Uint8Array(a)));
+const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+const KDF_ITER = 600000; /* Durchläufe für neue Daten; ältere (Format 1) wurden mit 250.000 verschlüsselt und bleiben lesbar */
+async function deriveKey(pass, salt, iterations) {
+  const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(pass), "PBKDF2", false, ["deriveKey"]);
+  return crypto.subtle.deriveKey({ name: "PBKDF2", salt, iterations, hash: "SHA-256" },
+    base, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+}
+async function encryptJson(obj, pass) {
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const key = await deriveKey(pass, salt, KDF_ITER);
+  const data = await crypto.subtle.encrypt({ name: "AES-GCM", iv },
+    key, new TextEncoder().encode(JSON.stringify(obj)));
+  return JSON.stringify({ v: 2, alg: "AES-GCM/PBKDF2-SHA256", iter: KDF_ITER, salt: b64(salt), iv: b64(iv), data: b64(data) });
+}
+async function decryptJson(text, pass) {
+  const o = JSON.parse(text);
+  const iter = o && o.v === 1 ? 250000 : o && o.v === 2 ? o.iter : 0;
+  if (!(iter >= 100000 && iter <= 5000000)) throw new Error("Unbekanntes Datenformat");
+  const key = await deriveKey(pass, unb64(o.salt), iter);
+  const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64(o.iv) }, key, unb64(o.data));
+  return JSON.parse(new TextDecoder().decode(plain));
+}
+const storePayload = pass => encryptJson({ schema: 3, updatedAt: STORE.updatedAt, movements: STORE.movements }, pass);
+
+/* ═══════════ Gist-Sync ═══════════ */
+const GIST_FILE = "bitcoin-dashboard.json.enc";
+function syncCfg() {
+  try { return JSON.parse(localStorage.getItem(LS_SET)) || null; } catch (e) { return null; }
+}
+function setSyncCfg(cfg) {
+  if (cfg) localStorage.setItem(LS_SET, JSON.stringify(cfg));
+  else localStorage.removeItem(LS_SET);
+}
+function syncStatus(state, text) {
+  $("sync-dot").className = "dot" + (state ? " " + state : "");
+  $("sync-text").textContent = text;
+  window.Phone?.sync();
+}
+async function ghApi(path, opts = {}) {
+  const cfg = syncCfg();
+  const r = await fetch("https://api.github.com" + path, {
+    ...opts,
+    headers: {
+      "Accept": "application/vnd.github+json",
+      "Authorization": "Bearer " + cfg.token,
+      "X-GitHub-Api-Version": "2022-11-28",
+      ...(opts.body ? { "Content-Type": "application/json" } : {}),
+      ...(opts.headers || {})
+    }
+  });
+  if (r.status === 401) throw Object.assign(new Error("Token ungültig oder abgelaufen"), { auth: true });
+  if (r.status === 404) throw new Error("Gist nicht gefunden (ID prüfen / Token-Rechte)");
+  if (!r.ok) throw new Error("GitHub-Fehler " + r.status);
+  return r.json();
+}
+/* Zwei Stände vereinen: pro ID gewinnt die zuletzt geänderte Fassung */
+function mergeMovs(a, b) {
+  const map = new Map();
+  for (const m of a) map.set(m.id, m);
+  for (const m of b) {
+    const x = map.get(m.id);
+    if (!x || (m.mod || 0) > (x.mod || 0)) map.set(m.id, m);
+  }
+  return [...map.values()];
+}
+/* Reihenfolge der Bewegungen ist je Gerät verschieden und zählt nicht als Unterschied */
+const canon = a => JSON.stringify([...a].sort((x, y) => (x.id < y.id ? -1 : x.id > y.id ? 1 : 0)));
+let dirty = false, rev = 0, pushTimer = null;
+function markDirty() {
+  dirty = true; rev++;
+  if (!syncCfg()) { syncStatus("", "Lokal"); return; }
+  syncStatus("pend", "Ausstehend");
+  clearTimeout(pushTimer);
+  pushTimer = setTimeout(() => doSync().catch(() => {}), 1500);
+}
+async function gistPull(cfg) {
+  const g = await ghApi("/gists/" + encodeURIComponent(cfg.gistId));
+  const f = g.files && g.files[GIST_FILE];
+  if (!f) return null;
+  let content = f.content;
+  if (f.truncated) content = await (await fetch(f.raw_url)).text();
+  if (!content) return null;
+  try {
+    const o = await decryptJson(content, cfg.pass);
+    /* old: noch mit weniger Durchläufen verschlüsselt → beim nächsten Sync neu verschlüsselt hochladen */
+    return { movements: cleanMovs(o && o.movements), old: JSON.parse(content).v < 2 };
+  } catch (e) { throw new Error("Entschlüsselung fehlgeschlagen – Passwort auf allen Geräten gleich?"); }
+}
+async function gistPush(cfg) {
+  await ghApi("/gists/" + encodeURIComponent(cfg.gistId), { method: "PATCH",
+    body: JSON.stringify({ files: { [GIST_FILE]: { content: await storePayload(cfg.pass) } } }) });
+}
+/* Läuft schon ein Sync, folgt genau ein weiterer danach: Was währenddessen erfasst wurde, geht nicht unter */
+let syncRun = null, syncNext = null;
+function doSync(interactive) {
+  if (!syncCfg()?.gistId) return Promise.resolve();
+  if (!syncRun) return syncRun = syncOnce(interactive).finally(() => { syncRun = null; });
+  return syncNext = syncNext || syncRun.catch(() => {}).then(() => { syncNext = null; return doSync(interactive); });
+}
+async function syncOnce(interactive) {
+  const cfg = syncCfg(), same = () => { const c = syncCfg(); return !!c && c.token === cfg.token && c.gistId === cfg.gistId && c.pass === cfg.pass; };
+  let sent = rev, at = Date.now();
+  syncStatus("pend", "Sync …");
+  try {
+    const remote = await gistPull(cfg);
+    sent = rev; at = Date.now();
+    if (remote) {
+      const before = JSON.stringify(STORE.movements);
+      STORE.movements = mergeMovs(STORE.movements, remote.movements);
+      if (JSON.stringify(STORE.movements) !== before) {
+        saveStore();
+        refreshAfterDataChange();
+      }
+      /* nur hochladen, wenn wir etwas haben, das drüben fehlt */
+      if (dirty || remote.old || canon(STORE.movements) !== canon(remote.movements)) await gistPush(cfg);
+    } else {
+      await gistPush(cfg);
+    }
+    if (!same()) return; /* Zugangsdaten wurden inzwischen geändert: nicht mit den alten überschreiben */
+    cfg.lastSync = at;
+    delete cfg.bad;
+    setSyncCfg(cfg);
+    if (rev !== sent) { markDirty(); return; } /* während des Hochladens kam etwas dazu: gleich noch einmal */
+    dirty = false;
+    syncStatus("ok", "Synchron " + new Date().toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }));
+    if (interactive) toast("Synchronisiert");
+  } catch (e) {
+    /* Abgelaufener Token bleibt vermerkt (bad), bis ein Sync gelingt oder ein neuer Token eingetragen wird */
+    if (e.auth && same()) setSyncCfg({ ...cfg, bad: 1 });
+    syncStatus("err", "Sync-Fehler");
+    if (e.auth) window.Phone?.token();
+    if (interactive) toast("Sync fehlgeschlagen: " + (e.message || e));
+    throw e;
+  }
+}
+
+/* ═══════════ Backup (unverschlüsselte Datei) ═══════════ */
+function downloadBackup() {
+  const blob = new Blob([JSON.stringify({ exportedAt: new Date().toISOString(),
+    schema: 3, movements: liveMovs() }, null, 1)], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "bitcoin-dashboard-backup-" + today() + ".json";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  try { localStorage.setItem(LS_BACKUP, String(Date.now())); } catch (e) {}
+  toast("Backup gespeichert (Downloads)");
+}
+function maybeBackupReminder() {
+  const isStandalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone;
+  if (isPhone() || isStandalone || !liveMovs().length) return; /* das iPhone erinnert selbst (Phone.remind) */
+  const last = parseInt(localStorage.getItem(LS_BACKUP) || "0", 10);
+  if (Date.now() - last > 30 * DAY) setTimeout(() =>
+    toast("Tipp: Backup ist älter als 30 Tage – im Menü „Backup herunterladen“"), 4000);
+}
+
+/* ═══════════ Kursdaten (Coinbase, direkt per fetch) ═══════════ */
+const HIST_START = Date.UTC(2015, 3, 23);
+function histCache() {
+  try {
+    const o = JSON.parse(localStorage.getItem(LS_HIST));
+    return o && Array.isArray(o.candles) && o.candles.length && o.candles.every(okCandle) ? o : null;
+  } catch (e) { return null; }
+}
+async function fetchJson(url) {
+  let lastErr;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    if (attempt > 0) await sleep(1000);
+    try {
+      const r = await fetch(url, { headers: { "Accept": "application/json" } });
+      if (!r.ok) { lastErr = new Error("HTTP " + r.status); continue; }
+      return await r.json();
+    } catch (e) { lastErr = e; }
+  }
+  throw lastErr;
+}
+/* Kurse nur als echte Zahlen übernehmen */
+const okCandle = c => Number.isFinite(c[0]) && Number.isFinite(c[1]) && c[1] > 0;
+async function fetchRange(startMs, endMs) {
+  const rows = await fetchJson(
+    "https://api.exchange.coinbase.com/products/BTC-EUR/candles?granularity=86400" +
+    "&start=" + new Date(startMs).toISOString() +
+    "&end=" + new Date(endMs).toISOString());
+  return Array.isArray(rows) ? rows.map(c => [c[0], c[4]]).filter(okCandle).sort((a, b) => a[0] - b[0]) : [];
+}
+async function loadHistory(onProgress) {
+  const cached = histCache();
+  let hist = cached ? cached.candles.slice(0, Math.max(0, cached.candles.length - 7)) : [];
+  try {
+    const CHUNK = 290 * DAY;
+    let cursor = hist.length ? (hist[hist.length - 1][0] + 86400) * 1000 : HIST_START;
+    const endAll = Date.now() + DAY;
+    while (cursor < endAll) {
+      const end = Math.min(cursor + CHUNK, endAll);
+      if (end - cursor > 30 * DAY && onProgress) onProgress("Lade Kurshistorie … " + new Date(cursor).getFullYear());
+      const rows = await fetchRange(cursor, end);
+      for (const r of rows) if (!hist.length || r[0] > hist[hist.length - 1][0]) hist.push(r);
+      cursor = end;
+    }
+    if (!hist.length) throw new Error("keine Kurse erhalten");
+    try { localStorage.setItem(LS_HIST, JSON.stringify({ updatedAt: Date.now(), candles: hist })); } catch (e) {}
+    return { hist, fresh: true };
+  } catch (e) {
+    if (cached) return { hist: cached.candles, fresh: false };
+    throw new Error("Kurshistorie konnte nicht geladen werden (" + (e && e.message || e) + ")");
+  }
+}
+async function fetchSpot() {
+  try {
+    const t = await fetchJson("https://api.exchange.coinbase.com/products/BTC-EUR/ticker");
+    const p = parseFloat(t && t.price);
+    if (isFinite(p) && p > 0) return p;
+  } catch (e) {}
+  const s = await fetchJson("https://api.coinbase.com/v2/prices/BTC-EUR/spot");
+  const p = parseFloat(s && s.data && s.data.amount);
+  if (!isFinite(p) || !(p > 0)) throw new Error("kein Kurs");
+  return p;
+}
+
+/* ═══════════ Zustand der Ansicht ═══════════ */
+let person = null;
+let ALL = [];            // Bewegungen der gewählten Person, nach Datum sortiert
+let lastMarket = null;   // { candles, live, fetchedAt, liveOk }
+let showBuys = false;    // Kurs-Diagramm: Kaufpunkte und Ø Kaufkurs einblenden (Standard: aus)
+try { showBuys = localStorage.getItem(LS_BUYS) === "1"; } catch (e) {}
+const RANGES = { wert: "max", preis: "max", sats: "max" };
+const RANGE_DAYS = { "1w": 7, "1m": 30, "6m": 183, "1y": 365 };
+const RANGE_NAME = { "1w": "7 Tage", "1m": "30 Tage", "6m": "6 Monate", "1y": "1 Jahr", max: "Gesamt" };
+function rebuildAll() {
+  ALL = liveMovs().filter(m => m.person === person)
+    .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+}
+function cumAt(ts) {
+  let sats = 0, eur = 0;
+  for (const b of ALL) if (dayTs(b.date) <= ts) { sats += b.sats; eur += b.eur; }
+  return { sats, eur };
+}
+/* Neuen Live-Kurs übernehmen (Start, 5-s-Ticker, Rückkehr in die App) */
+function setLive(p) {
+  const m = lastMarket, last = m.candles[m.candles.length - 1];
+  m.live = p; m.fetchedAt = Date.now(); m.liveOk = true;
+  if (last && Date.now() - last.t < 2 * DAY) last.close = p;
+  if (isPhone()) { window.Phone?.tick(); return; }
+  renderKpis(m);
+  /* Kopfzeile des Kurs-Diagramms zeigt den Live-Kurs – mitziehen, solange nicht gescrubbt wird */
+  const sk = window.Chart && Chart.getChart("chartPreis")?.$scrub;
+  if (sk && sk.i < 0) sk.show(-1);
+}
+
+/* Sanft zählende Zahlen (Portfoliowert, G/V, Kurs) */
+function countTo(el, to, fmt) {
+  const from = el.__num != null ? el.__num : to;
+  el.__num = to;
+  if (!isFinite(from) || from === to) { el.textContent = fmt(to); return; }
+  const t0 = performance.now();
+  cancelAnimationFrame(el.__raf);
+  (function step(t) {
+    const k = Math.min(1, (t - t0) / 600);
+    el.textContent = fmt(from + (to - from) * (1 - Math.pow(1 - k, 3)));
+    if (k < 1) el.__raf = requestAnimationFrame(step);
+  })(t0);
+}
+
+/* ═══════════ Kennzahlen (ohne Chart-Neuaufbau aktualisierbar) ═══════════ */
+function renderKpis({ live, fetchedAt, liveOk, candles }) {
+  const totSats = ALL.reduce((s, b) => s + b.sats, 0);
+  const totEur = ALL.reduce((s, b) => s + b.eur, 0);
+  const btc = totSats / 1e8, wert = btc * live, pnl = wert - totEur, hasInvest = totEur > 0;
+  const pnlEl = $("k-pnl"), pctEl = $("k-pnl-pct"), cls = pnl >= 0 ? "pos" : "neg";
+
+  countTo($("k-wert"), wert, fmtEur);
+  $("nav-value").textContent = fmtEur(wert); /* kompakter Titel in der Leiste, sobald der Kopf weggescrollt ist (Desktop) */
+  $("k-btc-head").textContent = num(btc, 8);
+  if (hasInvest) {
+    countTo(pnlEl, pnl, v => sign(v) + fmtEur(v));
+    pnlEl.className = cls;
+    pctEl.textContent = fmtPct((wert / totEur - 1) * 100);
+    pctEl.className = "hero-pct " + cls;
+  } else {
+    pnlEl.textContent = "–"; pnlEl.__num = null; pnlEl.className = "";
+    pctEl.textContent = "";
+  }
+  $("k-inv").textContent = fmtEur(totEur);
+  $("k-eca").textContent = hasInvest && btc > 0 ? fmtEur(totEur / btc) : "–";
+  countTo($("k-kurs"), live, fmtEur);
+  $("k-kurs-sub").textContent = liveOk ? "Live-Kurs" : "Kurs (Cache)";
+
+  /* Persönliches Allzeithoch des Portfoliowerts über die gesamte Historie */
+  let ath = 0, athTs = 0;
+  if (ALL.length && candles.length) {
+    const first = dayTs(ALL[0].date);
+    let ai = 0, s = 0;
+    for (const c of candles) {
+      if (c.t < first) continue;
+      while (ai < ALL.length && dayTs(ALL[ai].date) <= c.t) s += ALL[ai++].sats;
+      const w = s / 1e8 * c.close;
+      if (w > ath) { ath = w; athTs = c.t; }
+    }
+    if (wert > ath) { ath = wert; athTs = fetchedAt; }
+  }
+  const dist = ath > 0 ? (wert / ath - 1) * 100 : 0;
+  $("k-ath").textContent = ath > 0 ? fmtEur(ath) : "–";
+  $("k-ath-date").textContent = ath > 0 ? fmtDate(athTs) : "";
+  $("k-ath-sub").textContent = ath > 0 ? fmtPct(dist) : "";
+  $("k-ath-sub").className = dist >= -0.05 ? "pos" : "neg";
+  $("stand").textContent = liveOk
+    ? new Date(fetchedAt).toLocaleString("de-DE", { dateStyle: "medium", timeStyle: "short" })
+    : "Kurs vom " + fmtDate(candles[candles.length - 1].t) + " (offline)";
+}
+
+/* ═══════════ Diagramme: Auswahl per Scrubbing ═══════════ */
+/* Gesten-Feintuning: der Marker folgt dem Finger direkt; die Seite scrollt auf dem iPhone nicht mehr mit */
+const SCRUB_HOLD_MS = 180;    /* so lange halten, bis der Scrub startet */
+const SCRUB_MOVE_TOL = 2;     /* Mindest-Fingerweg (px), bis der Punkt wechselt */
+const SCRUB_SCROLL_TOL = 10;  /* vertikale Toleranz vor Aktivierung → als Scrollen werten */
+const SCRUB_ACTIVATE_DX = 8;  /* klar horizontale Geste aktiviert sofort */
+const SCRUB_SNAP_PX = 10;     /* Einrast-Radius auf Kaufpunkte */
+/* Liegt ein Liniensegment zeitlich hinter dem aktiven Punkt? */
+const scrubAfter = (s, c) => s.i >= 0 && c.p0DataIndex >= s.i;
+/* Linienfarbe nach Lage zur Basis (gemeinsam für alle Diagramme mit Basis-Linie): d = Wert − Basis an derselben
+   x-Position, die Basis darf sich über die Zeit ändern. d ≥ 0 → grün, d < 0 → rot; die Steigung spielt keine Rolle.
+   Wechselt d zwischen zwei Punkten das Vorzeichen, wechselt die Farbe genau am Schnittpunkt (lineare Interpolation,
+   t = d1 / (d1 − d2)) – hart, ohne Verlauf. Liegt ein Endpunkt auf der Basis, zählt die Seite des anderen; liegen
+   beide darauf: grün. Ergebnis: Farbabschnitte in Pixeln – die Schnittpunkte sind reine Zeichenpositionen, keine Datenpunkte. */
+function signRuns(xs, vals, ref, pos, neg) {
+  const runs = [], side = d => (d >= 0 ? pos : neg);
+  const push = (x0, x1, col) => {
+    const r = runs[runs.length - 1];
+    if (r && r.col === col) r.x1 = x1; else runs.push({ x0, x1, col });
+  };
+  for (let i = 1; i < xs.length; i++) {
+    const d1 = vals[i - 1] - ref[i - 1], d2 = vals[i] - ref[i], x1 = xs[i - 1], x2 = xs[i];
+    if (d1 * d2 < 0) {
+      const xc = x1 + d1 / (d1 - d2) * (x2 - x1);
+      push(x1, xc, side(d1));
+      push(xc, x2, side(d2));
+    } else push(x1, x2, side(d1 === 0 ? d2 : d1));
+  }
+  return runs;
+}
+/* Die Abschnitte als waagrechter Farbverlauf mit harten Stopps: Chart.js zeichnet die Linie (Kurve, Stärke, Enden)
+   unverändert, nur die Farbe wechselt an den Schnittpunkten. Je Layout einmal berechnet, beim Scrubben wiederverwendet. */
+function signStroke(chart, di, vals, ref, pos, neg) {
+  const a = chart && chart.chartArea, meta = a && chart.getDatasetMeta(di), pts = meta ? meta.data : [], n = pts.length;
+  if (n < 2) return pos;
+  const key = [a.left, a.right, pts[0].x, pts[n - 1].x].join("|");
+  if (meta.$sign && meta.$sign.key === key) return meta.$sign.g;
+  const w = a.right - a.left || 1, f = x => Math.min(1, Math.max(0, (x - a.left) / w));
+  const g = chart.ctx.createLinearGradient(a.left, 0, a.right, 0);
+  for (const r of signRuns(pts.map(p => p.x), vals, ref, pos, neg)) { g.addColorStop(f(r.x0), r.col); g.addColorStop(f(r.x1), r.col); }
+  meta.$sign = { key, g };
+  return g;
+}
+/* Deckkraft der Flächenverläufe an der Linie (hex, 73 = 45 %); läuft zur Gegenseite auf 0 aus */
+const FILL_TOP = "73";
+/* Kopfzeile über dem Diagramm: zwei feste Zeilen (Wert · Veränderung / Beschriftung) – keine Umbrüche, keine Höhenänderung */
+const scrubHtml = (value, delta, neg, cap, cls) =>
+  '<div class="scrub-top"><b class="scrub-value ' + (cls || "") + '">' + value + "</b>" +
+  (delta ? '<span class="scrub-delta ' + (neg ? "neg" : "pos") + '">' + delta + "</span>" : "") +
+  '</div><div class="scrub-cap">' + cap + "</div>";
+/* Gepunktete Hilfslinie auf Höhe y (Startwert bzw. 1 ₿). edge: auch direkt am Rand der Zeichenfläche zeichnen */
+function dottedLine(chart, value, edge) {
+  const s = chart.$scrub;
+  if (!s || !chart.chartArea || value == null || !isFinite(value)) return;
+  const y = chart.scales.y.getPixelForValue(value);
+  const { left, right, top, bottom } = chart.chartArea;
+  const m = edge ? -1 : 2;
+  if (y < top + m || y > bottom - m) return;
+  const c = chart.ctx;
+  c.save();
+  c.strokeStyle = s.C.gray; c.globalAlpha = .7; c.lineWidth = 2; c.lineCap = "round"; c.setLineDash([.1, 6]);
+  c.beginPath(); c.moveTo(left, y); c.lineTo(right, y); c.stroke();
+  c.restore();
+}
+/* Linien, die sich nur mit jedem Kauf ändern („Investiert", Startwert + Käufe, Ø Kaufkurs): geglättet – zwischen den Käufen
+   gleichmäßig verlaufend statt in Stufen – und als durchgehende, dünne graue Linie gezeichnet */
+const smoothRef = ref => {
+  const out = ref.slice();
+  let a = 0;
+  for (let i = 1; i < ref.length; i++) {
+    if (ref[i] == null || ref[a] == null) { a = i; continue; } /* Lücken (noch kein Bestand) bleiben Lücken */
+    if (ref[i] === ref[i - 1]) continue;
+    for (let j = a + 1; j < i; j++) out[j] = ref[a] + (ref[i] - ref[a]) * (j - a) / (i - a);
+    a = i;
+  }
+  return out;
+};
+function refLine(chart, ref) {
+  const s = chart.$scrub, a = chart.chartArea, pts = chart.getDatasetMeta(0).data;
+  if (!s || !a || pts.length < 2) return;
+  const y = i => chart.scales.y.getPixelForValue(ref[i]), c = chart.ctx;
+  c.save();
+  c.beginPath(); c.rect(a.left - 1, a.top - 1, a.right - a.left + 2, a.bottom - a.top + 2); c.clip();
+  c.strokeStyle = s.C.gray; c.lineWidth = 1.25; c.lineCap = c.lineJoin = "round";
+  c.beginPath(); c.moveTo(pts[0].x, y(0));
+  for (let i = 1; i < pts.length; i++) c.lineTo(pts[i].x, y(i));
+  c.stroke();
+  c.restore();
+}
+const baselinePlugin = { id: "baseline", beforeDatasetsDraw: ch => {
+  const cfg = ch.$scrub && ch.$scrub.cfg;
+  if (cfg && cfg.baseLine) refLine(ch, cfg.baseLine); else dottedLine(ch, cfg && cfg.base);
+} };
+/* Wholecoiner-Marke bei 100 Mio. Sats: ersetzt dort die Gitterlinie, die Achse nennt sie „1 ₿" */
+const wholecoinerPlugin = { id: "wholecoiner", afterDatasetsDraw: ch => dottedLine(ch, 1e8, true) };
+/* Wertentwicklung und Bitcoin-Kurs: Fläche zwischen Linie und Bezugslinie („Investiert" bzw. Startwert plus Käufe; beim Kurs der Startkurs).
+   Grün über, rot unter der Bezugslinie; Verlauf wie in den anderen Diagrammen (45 % → 0), jeweils von der Außenkante her.
+   full: Verlauf über die ganze Höhe (geglättete, ansteigende Bezugslinie); stepped: Bezugslinie in Stufen (derzeit ungenutzt). */
+const betweenPlugin = {
+  id: "between",
+  beforeDatasetsDraw(chart) {
+    const s = chart.$scrub, b = s && s.cfg.between, a = chart.chartArea, pts = chart.getDatasetMeta(0).data, n = pts.length;
+    if (!b || !a || n < 2) return;
+    const c = chart.ctx, ys = chart.scales.y;
+    const ry = i => Math.min(a.bottom, Math.max(a.top, ys.getPixelForValue(b.ref[i])));
+    const trace = () => {
+      c.moveTo(pts[0].x, pts[0].y);
+      for (let i = 1; i < n; i++) {
+        const p = pts[i - 1], q = pts[i];
+        if (isFinite(p.cp2x) && isFinite(q.cp1x)) c.bezierCurveTo(p.cp2x, p.cp2y, q.cp1x, q.cp1y, q.x, q.y);
+        else c.lineTo(q.x, q.y);
+      }
+    };
+    /* Bezugslinie von rechts nach links anhängen (bei „Investiert" als Stufen) */
+    const refBack = () => {
+      c.lineTo(pts[n - 1].x, ry(n - 1));
+      for (let i = n - 2; i >= 0; i--) {
+        if (b.stepped) c.lineTo(pts[i + 1].x, ry(i));
+        c.lineTo(pts[i].x, ry(i));
+      }
+    };
+    const area = () => { c.beginPath(); trace(); refBack(); c.closePath(); };
+    const side = (above, col) => {
+      const edge = above ? a.top : a.bottom;
+      c.save();
+      c.beginPath(); c.moveTo(pts[0].x, edge); c.lineTo(pts[n - 1].x, edge); refBack(); c.closePath(); c.clip();
+      const g = c.createLinearGradient(0, edge, 0, b.stepped || b.full ? (above ? a.bottom : a.top) : ry(0));
+      g.addColorStop(0, col + FILL_TOP); g.addColorStop(1, col + "00");
+      area(); c.fillStyle = g; c.fill();
+      c.restore();
+    };
+    const mx = s.i >= 0 && pts[s.i] ? pts[s.i].x : a.right + 1, h = a.bottom - a.top;
+    c.save();
+    c.beginPath(); c.rect(a.left - 1, a.top, mx - a.left + 1, h); c.clip();
+    side(true, s.C.pos); side(false, s.C.neg);
+    c.restore();
+    if (mx <= a.right) { /* hinter dem Scrub-Marker: grau */
+      c.save();
+      c.beginPath(); c.rect(mx, a.top, a.right - mx + 1, h); c.clip();
+      area(); c.fillStyle = s.C.fillAfter; c.fill();
+      c.restore();
+    }
+  }
+};
+/* Aktiver Punkt: senkrechte Linie + Marker mit Ring in Kartenfarbe */
+const scrubPlugin = {
+  id: "scrub",
+  afterDatasetsDraw(chart) {
+    const s = chart.$scrub;
+    if (!s || s.i < 0) return;
+    const el = chart.getDatasetMeta(0).data[s.i];
+    if (!el) return;
+    const c = chart.ctx, { top, bottom } = chart.chartArea;
+    c.save();
+    c.strokeStyle = s.C.gray; c.lineWidth = 1;
+    c.beginPath(); c.moveTo(el.x, top); c.lineTo(el.x, bottom); c.stroke();
+    c.fillStyle = s.cfg.colorAt(s.i); c.strokeStyle = s.C.card; c.lineWidth = 2.5;
+    c.beginPath(); c.arc(el.x, el.y, 6, 0, 2 * Math.PI); c.fill(); c.stroke();
+    c.restore();
+  }
+};
+/* Scrub an einen Chart binden: Maus-Hover (Desktop) bzw. Halten + Ziehen (Touch);
+   die X-Position rastet auf den nächsten Datenpunkt ein, Loslassen → Grundzustand.
+   Die Touch-Freigabe steht fest im CSS (touch-action) – ein Umschalten mitten in der Geste
+   ignoriert iOS und bricht den Scrub ab. */
+function attachScrub(chart, s, cfg, C) {
+  s.cfg = cfg; s.C = C;
+  chart.$scrub = s;
+  const line = $(cfg.line), canvas = chart.canvas;
+  const show = s.show = i => { line.innerHTML = !cfg.n ? "" : i < 0 ? cfg.idle() : cfg.html(i); };
+  show(-1);
+  canvas.setAttribute("aria-label", cfg.name + ": " + line.textContent);
+  const setIdx = i => {
+    if (i === s.i) return;
+    s.i = i;
+    show(i);
+    chart.update("none"); /* Segmentfarben vor/nach dem Marker neu auswerten */
+  };
+  const idxAt = e => {
+    if (!cfg.n || !chart.chartArea) return -1;
+    const x = e.clientX - canvas.getBoundingClientRect().left;
+    const { left, right } = chart.chartArea;
+    if (x < left - 16 || x > right + 16) return -1;
+    const cx = Math.min(right, Math.max(left, x));
+    let idx = Math.max(0, Math.min(cfg.n - 1, Math.round(chart.scales.x.getValueForPixel(cx))));
+    /* auf den nächstgelegenen Kaufpunkt einrasten, wenn nah genug */
+    let bestD = SCRUB_SNAP_PX;
+    for (const si of cfg.snap || []) {
+      const d = Math.abs(chart.scales.x.getPixelForValue(si) - cx);
+      if (d <= bestD) { bestD = d; idx = si; }
+    }
+    return idx;
+  };
+  canvas.__scrubAC?.abort(); /* Listener des vorherigen Chart-Aufbaus lösen */
+  const ac = canvas.__scrubAC = new AbortController(), o = { signal: ac.signal };
+
+  /* Desktop: Maus-Hover scrubbt direkt */
+  canvas.addEventListener("pointermove", e => { if (e.pointerType === "mouse") setIdx(idxAt(e)); }, o);
+  canvas.addEventListener("pointerleave", e => { if (e.pointerType === "mouse") setIdx(-1); }, o);
+
+  /* Touch: Scrub nach kurzem Halten oder klar horizontaler Bewegung */
+  let holdTimer = 0, active = false, startX = 0, startY = 0, lastX = 0, pid = -1;
+  const clearHold = () => { clearTimeout(holdTimer); holdTimer = 0; };
+  const activate = () => {
+    active = true;
+    try { canvas.setPointerCapture(pid); } catch (_) {}
+    setIdx(idxAt({ clientX: lastX }));
+  };
+  const stopTouch = () => {
+    clearHold();
+    active = false;
+    if (pid >= 0) { try { canvas.releasePointerCapture(pid); } catch (_) {} }
+    pid = -1;
+    setIdx(-1);
+  };
+  canvas.addEventListener("pointerdown", e => {
+    if (e.pointerType === "mouse") return;
+    pid = e.pointerId; startX = lastX = e.clientX; startY = e.clientY; active = false;
+    clearHold();
+    holdTimer = setTimeout(() => { holdTimer = 0; activate(); }, SCRUB_HOLD_MS);
+  }, o);
+  canvas.addEventListener("pointermove", e => {
+    if (e.pointerType === "mouse" || e.pointerId !== pid) return;
+    if (!active) {
+      if (!holdTimer) return;
+      const dx = Math.abs(e.clientX - startX), dy = Math.abs(e.clientY - startY);
+      lastX = e.clientX;
+      if (dy > SCRUB_SCROLL_TOL && dy > dx) { clearHold(); pid = -1; }                     /* Nutzer scrollt (Desktop-Touch) */
+      else if (dx > SCRUB_ACTIVATE_DX && dx >= dy) { clearHold(); activate(); }
+      return;
+    }
+    if (Math.abs(e.clientX - lastX) < SCRUB_MOVE_TOL) return;  /* Zittern ignorieren */
+    lastX = e.clientX;
+    setIdx(idxAt(e));
+  }, o);
+  canvas.addEventListener("touchmove", e => { if (active) e.preventDefault(); }, { passive: false, signal: ac.signal });
+  canvas.addEventListener("contextmenu", e => e.preventDefault(), o);
+  canvas.addEventListener("pointerup", stopTouch, o);
+  canvas.addEventListener("pointercancel", stopTouch, o);
+  chart.draw(); /* chart.$scrub existiert erst jetzt → Hilfslinien sofort zeichnen */
+}
+
+/* ═══════════ Diagramme (Wertentwicklung, Kurs, Stack) ═══════════ */
+function renderCharts({ candles }) {
+  const cs = getComputedStyle(document.documentElement);
+  const v = n => cs.getPropertyValue(n).trim();
+  const C = { pos: v("--pos"), neg: v("--neg"), btc: v("--btc"), gray: v("--ch-gray"), label: v("--label"), label2: v("--label2"),
+    sep: v("--sep"), card: v("--card"), after: v("--ch-after"), fillAfter: v("--ch-fill-after") };
+  Chart.defaults.font.family = v("--font");
+
+  const mapPt = c => { const p = cumAt(c.t); p.t = c.t; p.close = c.close; p.wert = p.sats / 1e8 * c.close; return p; };
+  const firstTs = ALL.length ? dayTs(ALL[0].date) : Date.now() - 365 * DAY;
+  /* Punkte ausdünnen (auf dem iPhone stärker: höchstens 210, damit die Max-Ansicht ruhig wirkt); Kauf-Tage und letzter Punkt bleiben erhalten */
+  const narrow = innerWidth <= 700, MAXPTS = narrow ? 210 : 700;
+  const buyTs = new Set(ALL.filter(b => b.eur > 0 && b.sats > 0).map(b => dayTs(b.date)));
+  const thin = arr => {
+    if (arr.length <= MAXPTS) return arr;
+    const stride = Math.ceil(arr.length / MAXPTS);
+    return arr.filter((c, i) => i % stride === 0 || i === arr.length - 1 || buyTs.has(c.t));
+  };
+  /* Zeitraum-Filter pro Chart; minLen: so viele Punkte braucht der Chart mindestens, sonst die letzten zwei Kurse */
+  const lastTs = candles.length ? candles[candles.length - 1].t : Date.now();
+  const inRange = (key, minTs, minLen = 2) => {
+    const days = RANGE_DAYS[RANGES[key]];
+    const cut = Math.max(minTs || 0, days ? lastTs - days * DAY : 0);
+    const arr = candles.filter(c => c.t >= cut);
+    return arr.length >= minLen ? arr : candles.slice(-2);
+  };
+  /* X-Achse: Anzahl der Labels richtet sich nach der Chartbreite */
+  const tickCb = labels => {
+    const span = labels.length ? labels[labels.length - 1] - labels[0] : 0;
+    const fmt = span <= 200 * DAY
+      ? ts => new Date(ts).toLocaleDateString("de-DE", { day: "numeric", month: "short" })
+      : fmtMonth;
+    return function (val, i) {
+      const w = (this.chart && this.chart.width) || 360;
+      const every = Math.ceil(labels.length / Math.max(3, Math.min(6, Math.floor(w / 96))));
+      return i % every === 0 ? fmt(labels[i]) : "";
+    };
+  };
+  /* Y-Achse: feste Schritte (10.000 € / 10 Mio. Sats; Kurs: 10.000 €, bei großer Spanne 20.000 €) – der erste passende
+     Schritt gewinnt, der letzte darf bis zu maxTicks Linien ergeben; bei kurzen Zeiträumen feinere 1/2/5-Schritte */
+  const axisBounds = (vals, prefSteps, maxTicks = 7) => {
+    let lo = Infinity, hi = -Infinity;
+    for (const x of vals) { if (x == null || !isFinite(x)) continue; if (x < lo) lo = x; if (x > hi) hi = x; }
+    if (!isFinite(lo)) { lo = 0; hi = 1; }
+    if (lo === hi) { const pad = Math.max(1, hi * 0.05); lo = Math.max(0, lo - pad); hi += pad; }
+    const prefs = [].concat(prefSteps), ticks = s => Math.ceil(hi / s) - Math.floor(lo / s);
+    let step = prefs.find((s, i) => ticks(s) >= 2 && ticks(s) <= (i === prefs.length - 1 ? maxTicks : 7));
+    if (!step) {
+      const mag = Math.pow(10, Math.floor(Math.log10((hi - lo) / 4)));
+      step = [1, 2, 5, 10].map(m => m * mag).find(s => (hi - lo) / s <= 5) || prefs[0];
+    }
+    return { min: Math.max(0, Math.floor(lo / step) * step), max: Math.ceil(hi / step) * step, step };
+  };
+  /* Verlauf unter der Linie: Linienfarbe, nach unten auslaufend */
+  const grad = col => c => {
+    const a = c.chart.chartArea;
+    if (!a) return "transparent";
+    const g = c.chart.ctx.createLinearGradient(0, a.top, 0, a.bottom);
+    g.addColorStop(0, col + FILL_TOP); g.addColorStop(1, col + "00");
+    return g;
+  };
+  /* Linie; hinter dem Scrub-Marker blassen Kurve und Fläche aus. Mit ref (Basis je Punkt) färbt sich die Linie
+     nach ihrer Lage zur Basis (signStroke), sonst einfarbig über colAt. */
+  const line = (data, colAt, sc, extra, ref) => ({ data, borderColor: colAt(data.length - 1), borderWidth: 2, pointRadius: 0, pointHitRadius: 6,
+    segment: { borderColor: c => (scrubAfter(sc, c) ? C.after
+                 : ref ? signStroke(c.chart, c.datasetIndex, data, ref, C.pos, C.neg) : colAt(c.p1DataIndex)),
+               backgroundColor: c => (scrubAfter(sc, c) ? C.fillAfter : undefined) }, ...extra });
+  const tick = { color: C.label2, font: { size: 11 } };
+  const make = (id, pts, y, yFmt, datasets, plugins) => {
+    Chart.getChart(id)?.destroy();
+    const labels = pts.map(p => p.t);
+    return new Chart($(id), { type: "line", plugins, data: { labels, datasets }, options: {
+      responsive: true, maintainAspectRatio: false, animation: false,
+      devicePixelRatio: Math.min(2, devicePixelRatio || 1),
+      events: [], /* Interaktion läuft über das Scrubbing */
+      plugins: { legend: { display: false }, tooltip: { enabled: false } },
+      elements: { line: { borderJoinStyle: "round", borderCapStyle: "round" } },
+      scales: {
+        x: { grid: { display: false }, border: { display: false }, ticks: { ...tick, callback: tickCb(labels), maxRotation: 0, autoSkip: false } },
+        y: { position: "right", min: y.min, max: y.max, border: { display: false }, grid: { color: y.grid || C.sep, lineWidth: .5, drawTicks: false },
+          ticks: { ...tick, padding: 8, stepSize: y.step, callback: yFmt } }
+      } } });
+  };
+  const span = pts => [pts[0], pts[pts.length - 1]];
+
+  /* ── Wertentwicklung ──
+     Beginnt am Tag der ersten Bewegung mit deren Wert – bewusst ohne senkrechten Anstieg von 0; die Y-Achse beginnt dann weiterhin bei 0.
+     Reicht der Zeitraum bis dorthin, rechnen Bezugslinie und Kopfzeile wie bisher vom Stand 0 aus (gedachter Nullpunkt, nicht gezeichnet).
+     Max:  Wert gegen „Investiert" – grün darüber, rot darunter, Fläche zwischen beiden Linien.
+     Zoom: Bezug ist der Startwert des Zeitraums plus die seither getätigten Käufe; ohne Käufe eine gepunktete Gerade.
+     Die Bezugslinie ist in beiden Fällen durchgehend und geglättet: sie steigt zwischen den Käufen gleichmäßig an (drawW).
+     Linienfarbe und Fläche folgen ihr; Kopfzeile und Legende rechnen weiter mit dem exakten Stand (refW). */
+  const ptsW = thin(inRange("wert", firstTs, 1)).map(mapPt), scW = { i: -1 }, maxW = RANGES.wert === "max";
+  const fromStart = ALL.length > 0 && ptsW[0].t <= firstTs;
+  const w0 = fromStart ? { wert: 0, eur: 0 } : ptsW[0], w1 = ptsW[ptsW.length - 1], depW = w1.eur - w0.eur;
+  const gW = w1.wert - w0.wert - depW;                 /* Wertänderung abzüglich Einzahlungen */
+  const baseW = w0.wert + Math.max(0, depW), pctW = baseW > 0 ? gW / baseW * 100 : null, negW = gW < 0;
+  const refW = ptsW.map(p => (maxW ? p.eur : w0.wert + p.eur - w0.eur));
+  const flatW = !maxW && refW.every(x => x === (fromStart ? 0 : refW[0])); /* Zoom ohne Käufe: gerade Startwert-Linie */
+  const riseW = !flatW;                                  /* Max und Zoom mit Käufen: geglättete, durchgehende Bezugslinie */
+  const drawW = riseW ? smoothRef(refW) : refW;          /* gezeichnete Bezugslinie – Linienfarbe und Fläche folgen ihr */
+  /* Der Nullpunkt vor dem ersten Kauf liegt auf der Bezugslinie – er übernimmt die Farbe des ersten echten Punkts */
+  const upW = i => (i === 0 && !ptsW[0].wert && !drawW[0] && ptsW.length > 1 ? upW(1) : ptsW[i].wert >= drawW[i]);
+  const colAtW = i => (upW(i) ? C.pos : C.neg);
+  /* Legende folgt dem gezeigten Punkt: Farbe des Portfoliowerts und Stand von „Investiert" */
+  const legendW = i => {
+    $("legend-wert-dot").style.background = upW(i) ? "var(--pos)" : "var(--neg)";
+    $("legend-inv").textContent = fmtEur(ptsW[i].eur);
+    $("legend-base-val").textContent = fmtEur(refW[i]);
+  };
+  $("legend-inv-wrap").hidden = !maxW;
+  $("legend-base").hidden = maxW;
+  $("legend-base-name").textContent = flatW || maxW ? "Startwert" : "Startwert + Käufe";
+  $("legend-base-icon").className = flatW ? "dots" : "dash";
+  $("legend-base-icon").style.background = flatW ? "" : "var(--ch-gray)";
+  const yW = axisBounds(ptsW.map(p => p.wert).concat(refW, fromStart ? [0] : []), 10000);
+  const dense = narrow && maxW; /* viele Punkte auf wenig Breite → feinere, glattere Kurve */
+  /* Nur ein Datenpunkt: keine Linie möglich – der Punkt wird als kleiner Kreis gezeigt */
+  const soloW = ptsW.length === 1 ? { pointRadius: 3, pointBackgroundColor: colAtW(0), pointBorderWidth: 0 } : {};
+  attachScrub(make("chartWert", ptsW, yW, fmtAxisK(yW.step), [
+    line(ptsW.map(p => p.wert), colAtW, scW, { label: "Portfoliowert", borderWidth: dense ? 1.6 : 2, tension: dense ? .35 : .2, ...soloW }, drawW)
+  ].concat(maxW ? [line(drawW, () => C.gray, scW, { label: "Investiert", borderWidth: 1.25 })] : []),
+  [betweenPlugin, baselinePlugin, scrubPlugin]), scW, {
+    line: "scrub-wert", name: "Wertentwicklung", n: ptsW.length, colorAt: colAtW, base: flatW ? w0.wert : null, baseLine: riseW && !maxW ? drawW : null,
+    between: { ref: drawW, stepped: false, full: riseW },
+    idle: () => {
+      legendW(ptsW.length - 1);
+      return scrubHtml(sign(gW) + fmtEur(gW), pctW != null ? fmtPct(pctW) : "", negW,
+        (negW ? "Verlust · " : "Gewinn · ") + RANGE_NAME[RANGES.wert], negW ? "neg" : "pos");
+    },
+    html: i => {
+      const p = ptsW[i], pct = refW[i] > 0 ? (p.wert / refW[i] - 1) * 100 : null;
+      legendW(i);
+      return scrubHtml(fmtEur(p.wert), pct != null ? fmtPct(pct) : "", pct < 0, fmtDate(p.t));
+    }
+  }, C);
+
+  /* ── Stack: Sats-Bestand, beginnt einen Tag vor dem ersten Kauf bei 0 ── */
+  const ptsS = thin(inRange("sats", firstTs - DAY)).map(mapPt), scS = { i: -1 };
+  const yS = axisBounds(ptsS.map(p => p.sats), 1e7);
+  $("legend-1btc").hidden = !(yS.min <= 1e8 && 1e8 <= yS.max); /* Legende nennt die Wholecoiner-Linie nur, wenn sie sichtbar ist */
+  yS.grid = c => (c.tick && c.tick.value === 1e8 ? "transparent" : C.sep);
+  attachScrub(make("chartSats", ptsS, yS,
+    x => (x === 1e8 ? "1 ₿" : (x / 1e6).toLocaleString("de-DE", { maximumFractionDigits: 1 }) + " M"), [
+    line(ptsS.map(p => p.sats), () => C.btc, scS, { label: "Sats", stepped: true, fill: "start", backgroundColor: grad(C.btc) })
+  ], [baselinePlugin, wholecoinerPlugin, scrubPlugin]), scS, {
+    line: "scrub-sats", name: "Stack", n: ptsS.length, colorAt: () => C.btc, base: ptsS[0].sats,
+    /* Grundzustand: Summe des Bestands am Ende des Zeitraums, ohne Vorzeichen */
+    idle: () => scrubHtml(fmtInt(ptsS[ptsS.length - 1].sats) + " Sats", "", 0, "Bestand · " + RANGE_NAME[RANGES.sats]),
+    html: i => scrubHtml(fmtInt(ptsS[i].sats) + " Sats", "", 0, fmtDate(ptsS[i].t))
+  }, C);
+
+  /* ── Bitcoin-Kurs: gleiche Farb- und Flächenlogik wie die Wertentwicklung – Bezug ist der Startkurs des Zeitraums
+     (gepunktet): grün darüber, rot darunter, Fläche zwischen Kurs und Startkurs. Die Kopfzeile nennt den Live-Kurs,
+     daneben dezent die Änderung im Zeitraum. Der Schalter (showBuys, Standard: aus) blendet Käufe als Punkte und den
+     Ø Kaufkurs als durchgehende, geglättete Linie ein; ohne ihn richtet sich die Achse nur nach dem Kurs und der Scrub rastet nicht auf Käufe ein. ── */
+  const ptsK = thin(inRange("preis", 0)).map(mapPt), scK = { i: -1 };
+  const byDay = new Map();
+  for (const b of ALL) {
+    if (!(b.eur > 0 && b.sats > 0)) continue;
+    const t = dayTs(b.date), cur = byDay.get(t) || { sats: 0, eur: 0 };
+    cur.sats += b.sats; cur.eur += b.eur;
+    byDay.set(t, cur);
+  }
+  const dots = ptsK.map(() => null), dotInfo = ptsK.map(() => null), dotR = ptsK.map(() => 0);
+  const vMax = Math.max(1, ...[...byDay.values()].map(x => x.eur));
+  for (const [t, x] of showBuys ? byDay : []) {
+    if (t < ptsK[0].t - DAY) continue; /* Käufe vor dem gewählten Zeitraum nicht anzeigen */
+    let i = ptsK.findIndex(p => p.t >= t);
+    if (i < 0) i = ptsK.length - 1;
+    dots[i] = ptsK[i].close;
+    dotInfo[i] = x;
+    dotR[i] = 2.2 + 3.3 * Math.sqrt(x.eur / vMax); /* Größe nach Kaufsumme */
+  }
+  const avgLine = smoothRef(ptsK.map(p => (showBuys && p.eur > 0 && p.sats > 0 ? p.eur / (p.sats / 1e8) : null)));
+  const k0 = ptsK[0], upK = i => ptsK[i].close >= k0.close, colAtK = i => (upK(i) ? C.pos : C.neg);
+  const refK = ptsK.map(() => k0.close);
+  const pctK = v => (v / k0.close - 1) * 100;
+  const legendK = i => { $("legend-kurs-dot").style.background = upK(i) ? "var(--pos)" : "var(--neg)"; };
+  const yK = axisBounds(ptsK.map(p => p.close).concat(avgLine.filter(x => x != null)), [10000, 20000], 9);
+  attachScrub(make("chartPreis", ptsK, yK, fmtAxisK(yK.step), [
+    line(ptsK.map(p => p.close), colAtK, scK, { label: "BTC-Kurs", tension: .2, order: 3 }, refK),
+    { label: "Ø Kaufkurs", data: avgLine, borderColor: C.gray, borderWidth: 1.25, pointRadius: 0, spanGaps: true, order: 2 },
+    { label: "Kauf", data: dots, showLine: false, backgroundColor: C.label, pointBorderColor: C.card, pointBorderWidth: 1.5,
+      pointRadius: c => dotR[c.dataIndex] || 0, order: 1 }
+  ], [betweenPlugin, baselinePlugin, scrubPlugin]), scK, {
+    line: "scrub-preis", name: "Bitcoin-Kurs", n: ptsK.length, base: k0.close,
+    between: { ref: refK, stepped: false },
+    colorAt: i => (dotInfo[i] ? C.label : colAtK(i)),
+    snap: dotInfo.flatMap((x, i) => (x ? [i] : [])),
+    idle: () => {
+      const live = lastMarket ? lastMarket.live : ptsK[ptsK.length - 1].close, pct = pctK(live);
+      legendK(ptsK.length - 1);
+      return scrubHtml(fmtEur(live), fmtPct(pct), pct < 0,
+        (lastMarket && lastMarket.liveOk ? "Live-Kurs · " : "Kurs · ") + RANGE_NAME[RANGES.preis]);
+    },
+    html: i => {
+      const p = ptsK[i], x = dotInfo[i], pct = pctK(p.close);
+      legendK(i);
+      return scrubHtml(fmtEur(p.close), fmtPct(pct), pct < 0,
+        fmtDate(p.t) + (x ? " · Kauf " + fmtEur(x.eur) + " · " + fmtInt(x.sats) + " Sats" : ""));
+    }
+  }, C);
+}
+
+/* ═══════════ Zeitraum-Auswahl pro Diagramm ═══════════ */
+$$(".seg[data-chart]").forEach(seg => {
+  seg.innerHTML = Object.keys(RANGE_NAME).map(r => '<button type="button" data-range="' + r + '" aria-label="' + RANGE_NAME[r] + '">' +
+    (r === "max" ? "Max" : r.toUpperCase().replace("Y", "J")) + "</button>").join("");
+  segPick(seg, seg.lastChild);
+  seg.addEventListener("click", e => {
+    const b = e.target.closest("button");
+    if (!b || b.classList.contains("sel")) return;
+    RANGES[seg.dataset.chart] = b.dataset.range;
+    segPick(seg, b);
+    if (lastMarket) renderCharts(lastMarket);
+  });
+});
+
+/* ═══════════ Schalter im Kurs-Diagramm: Käufe und Ø Kaufkurs ═══════════
+   Standard: aus; die Wahl bleibt auf dem Gerät gespeichert. Eingeschaltet nennt die Legende Käufe und Ø Kaufkurs
+   statt des Startkurses (mehr passt auf dem iPhone nicht in eine Zeile). */
+function applyBuys() {
+  $("buys-toggle").setAttribute("aria-checked", showBuys);
+  $("legend-start").hidden = showBuys;
+  $("legend-buys").hidden = $("legend-avg").hidden = !showBuys;
+}
+$("buys-toggle").addEventListener("click", () => {
+  showBuys = !showBuys;
+  try { localStorage.setItem(LS_BUYS, showBuys ? "1" : "0"); } catch (e) {}
+  applyBuys();
+  if (lastMarket) renderCharts(lastMarket);
+});
+applyBuys();
+
+/* iOS, Home-Bildschirm-App: Das Fenster endet dort teils um die Höhe der Statusleiste zu früh – die Leiste
+   schwebt dann zu hoch. Die fehlende Höhe wird gemessen und ausgeglichen (--vfix); sonst bleibt alles unverändert. */
+let vfix = -1;
+function fixViewport() {
+  const standalone = navigator.standalone || matchMedia("(display-mode: standalone)").matches;
+  const gap = Math.max(screen.width, screen.height) - innerHeight;
+  /* Schwarze (undurchsichtige) Statusleiste: Die App beginnt unter ihr, die fehlende Höhe ist dann richtig und wird nicht ausgeglichen.
+     Erkennbar am oberen Sicherheitsabstand 0. Ausgleich nur bei durchsichtiger Statusleiste. */
+  const probe = fixViewport.p || (fixViewport.p = Object.assign(document.createElement("div"), { style: "position:fixed;top:0;height:0;padding-top:env(safe-area-inset-top);visibility:hidden" }));
+  if (!probe.isConnected) document.body.appendChild(probe);
+  const under = probe.offsetHeight > 0;
+  const v = standalone && under && innerHeight > innerWidth && gap >= 20 && gap <= 80 ? gap : 0;
+  if (v === vfix) return;
+  vfix = v;
+  document.documentElement.style.setProperty("--vfix", v + "px");
+}
+/* iOS meldet die Fensterhöhe beim Start teils erst verzögert richtig – und ohne „resize". Ein einmal zu Beginn
+   gemessener Ausgleich schob die Leiste dann halb aus dem Bild. Deshalb: in den ersten Sekunden mehrfach nachmessen,
+   bei jeder Rückkehr in die App erneut und danach in ruhigem Takt. */
+function watchViewport() { [0, 100, 300, 700, 1500, 3000].forEach(ms => setTimeout(fixViewport, ms)); }
+watchViewport();
+["resize", "orientationchange", "pageshow"].forEach(ev => addEventListener(ev, watchViewport));
+document.addEventListener("visibilitychange", () => { if (!document.hidden) watchViewport(); });
+window.visualViewport?.addEventListener("resize", fixViewport);
+setInterval(fixViewport, 2000);
+
+/* ═══════════ Bewegungen (Liste; neueste zuerst) ═══════════ */
+function renderTable() {
+  const body = $("tx-body");
+  $("tx-count").textContent = ALL.length;
+  body.innerHTML = [...ALL].reverse().map(b =>
+    '<tr data-id="' + esc(b.id) + '"><td><b>' + (TYP_NAME[b.typ] || "Kauf") + "</b><span>" +
+    esc([fmtDate(new Date(b.date + "T00:00:00").getTime()), b.who, b.label].filter(Boolean).join(" · ")) + "</span></td>" +
+    "<td><b>" + sign(b.sats) + fmtInt(b.sats) + " Sats</b>" + (b.eur ? "<span>" + fmtEur(b.eur) + "</span>" : "") + "</td></tr>"
+  ).join("") || '<tr class="empty"><td>Noch keine Bewegungen</td></tr>';
+  $("tx-more").hidden = ALL.length <= TX_PREVIEW || body.classList.contains("all");
+}
+$("tx-more").addEventListener("click", () => { $("tx-body").classList.add("all"); $("tx-more").hidden = true; });
+$("tx-body").addEventListener("click", e => {
+  const tr = e.target.closest("tr[data-id]");
+  if (tr) openForm(tr.dataset.id);
+});
+
+function render(market) {
+  if (isPhone()) { window.Phone?.update(); return; }
+  renderKpis(market);
+  renderCharts(market);
+  renderTable();
+}
+function refreshAfterDataChange() {
+  renderPersonSelect();
+  rebuildAll();
+  if (lastMarket) render(lastMarket);
+  window.Phone?.data();
+}
+
+/* ═══════════ Personen-Auswahl (Avatar mit Initialen) ═══════════ */
+function initials(p) {
+  const parts = String(p || "").split(/[^0-9A-Za-zÄÖÜäöüß]+/).filter(Boolean);
+  if (!parts.length) return "–";
+  return (parts.length > 1 ? parts[0][0] + parts[1][0] : parts[0].slice(0, 2)).toUpperCase();
+}
+const personOptions = (list, sel) => list.map(p =>
+  '<option value="' + esc(p) + '"' + (p === sel ? " selected" : "") + ">" + esc(p) + "</option>").join("");
+function renderPersonSelect() {
+  const list = personList();
+  if (list.length && !list.includes(person)) person = list[0];
+  $("person-select").innerHTML = list.length ? personOptions(list, person) : "<option>–</option>";
+  $("person-avatar").textContent = list.length ? initials(person) : "–";
+}
+$("person-select").addEventListener("change", e => {
+  person = e.target.value;
+  $("person-avatar").textContent = initials(person);
+  rebuildAll();
+  if (lastMarket) render(lastMarket);
+});
+
+/* ═══════════ Sheets: öffnen, schließen, zum Schließen nach unten ziehen ═══════════ */
+const SHEETS = ["form", "set"];
+const toggleSheet = (name, open) => ["overlay", "sheet"].forEach(k => $(name + "-" + k).classList.toggle("open", open));
+const openSheet = name => toggleSheet(name, true);
+const closeSheet = name => toggleSheet(name, false);
+SHEETS.forEach(name => {
+  const sh = $(name + "-sheet"), top = sh.querySelector(".sheet-top");
+  let y0 = null;
+  $(name + "-overlay").addEventListener("click", () => closeSheet(name));
+  sh.querySelector("[data-close]").addEventListener("click", () => closeSheet(name));
+  top.addEventListener("pointerdown", e => {
+    if (e.target.closest("button")) return;
+    y0 = e.clientY;
+    try { top.setPointerCapture(e.pointerId); } catch (_) {}
+    sh.style.transition = "none";
+  });
+  top.addEventListener("pointermove", e => { if (y0 != null) sh.style.translate = "0 " + Math.max(0, e.clientY - y0) + "px"; });
+  const end = e => {
+    if (y0 == null) return;
+    const d = e.clientY - y0;
+    y0 = null;
+    sh.style.transition = sh.style.translate = "";
+    if (d > 80) closeSheet(name);
+  };
+  top.addEventListener("pointerup", end);
+  top.addEventListener("pointercancel", end);
+});
+document.addEventListener("keydown", e => {
+  if (e.key !== "Escape") return;
+  if (alertDone) alertDone(false); else SHEETS.forEach(closeSheet);
+});
+/* Desktop: kompakter Titel in der Leiste, sobald der Portfoliowert aus dem Bild gescrollt ist */
+if ("IntersectionObserver" in window) {
+  new IntersectionObserver(([e]) => $("topbar").classList.toggle("scrolled", !e.isIntersecting),
+    { rootMargin: "-64px 0px 0px 0px" }).observe(document.querySelector(".hero-value"));
+}
+
+/* ═══════════ Formular: Bewegung erfassen / bearbeiten ═══════════ */
+let fTyp = "kauf", fDir = "in", fEditId = null;
+const NEEDS_EUR = { kauf: "Euro", verkauf: "Erlös (€)" };
+const TYP_HINT = {
+  kauf: "Sats leer lassen → werden aus dem Tageskurs berechnet.",
+  verkauf: "Sats = verkaufte Menge. Der Erlös mindert „Investiert“.",
+  transfer: "Eingang erhöht den Bestand, Ausgang verringert ihn.",
+  gebuehr: "Sats werden vom Bestand abgezogen.",
+  geschenk: "Erhaltene Sats ohne Euro-Einsatz (z. B. geschenkt)."
+};
+function setTyp(t) {
+  fTyp = t;
+  segPick($("typ-seg"), $("typ-seg").querySelector('[data-typ="' + t + '"]'));
+  $("dir-seg").hidden = t !== "transfer";
+  $("f-eur").parentElement.hidden = !NEEDS_EUR[t];
+  $("f-eur-label").textContent = NEEDS_EUR[t] || "Euro";
+  $("f-hint").textContent = TYP_HINT[t];
+}
+function setDir(d) {
+  fDir = d;
+  segPick($("dir-seg"), $("dir-seg").querySelector('[data-dir="' + d + '"]'));
+}
+$("typ-seg").addEventListener("click", e => { const b = e.target.closest("button"); if (b) setTyp(b.dataset.typ); });
+$("dir-seg").addEventListener("click", e => { const b = e.target.closest("button"); if (b) setDir(b.dataset.dir); });
+const typFromMov = m => m.typ || (m.eur > 0 ? "kauf" : m.sats < 0 ? "transfer" : "geschenk");
+$("f-person").addEventListener("change", async e => {
+  const sel = e.target;
+  if (sel.value !== "__neu__") return;
+  const name = await ask({ title: "Neue Person", text: "Kürzel wie in Numbers.", ok: "Hinzufügen", input: true });
+  if (name) {
+    const opt = document.createElement("option");
+    opt.value = opt.textContent = name;
+    sel.insertBefore(opt, sel.lastChild);
+    sel.value = name;
+  } else sel.value = person || personList()[0] || "";
+});
+function openForm(editId) {
+  fEditId = editId || null;
+  const m = editId ? STORE.movements.find(x => x.id === editId) : null;
+  $("form-title").textContent = m ? "Bewegung bearbeiten" : "Neue Bewegung";
+  $("f-delete-group").hidden = !m;
+  setMsg("f-msg", "");
+  $("f-person").innerHTML = personOptions(personList(), m ? m.person : person) + '<option value="__neu__">+ Neue Person …</option>';
+  setTyp(m ? typFromMov(m) : "kauf");
+  setDir(m && m.sats < 0 ? "out" : "in");
+  $("f-date").value = m ? m.date : today();
+  $("f-eur").value = m && m.eur ? String(Math.abs(m.eur)).replace(".", ",") : "";
+  $("f-sats").value = m ? String(Math.abs(m.sats)) : "";
+  $("f-who").value = m ? (m.who || "") : "";
+  $("f-label").value = m ? (m.label || "") : "";
+  openSheet("form");
+}
+$("fab").addEventListener("click", () => openForm(null));
+$("f-delete").addEventListener("click", async () => {
+  if (!fEditId || !await ask({ title: "Bewegung löschen?", text: "Das lässt sich nicht rückgängig machen.", ok: "Löschen", danger: true })) return;
+  deleteMov(fEditId);
+  closeSheet("form");
+  refreshAfterDataChange();
+  toast("Bewegung gelöscht");
+});
+function closeAtDate(dateStr) {
+  if (!lastMarket) return null;
+  const ts = dayTs(dateStr);
+  let best = null;
+  for (const c of lastMarket.candles) { if (c.t <= ts) best = c.close; else break; } /* Kerzen tragen den Tagesbeginn: der Schluss des gewählten Tags, nicht des nächsten */
+  return best || lastMarket.live;
+}
+$("f-save").addEventListener("click", () => {
+  const msg = (t, cls) => setMsg("f-msg", t, cls), save = $("f-save");
+  const p = $("f-person").value, date = $("f-date").value;
+  if (!p || p === "__neu__") return msg("Bitte Person wählen.", "err");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return msg("Bitte Datum angeben.", "err");
+  if (date > today()) return msg("Datum liegt in der Zukunft.", "err");
+  const needsEur = !!NEEDS_EUR[fTyp];
+  let eur = 0;
+  if (needsEur) {
+    eur = parseNum($("f-eur").value);
+    if (!isFinite(eur) || eur <= 0) return msg("Bitte gültigen Euro-Betrag angeben.", "err");
+  }
+  let sats = parseNum($("f-sats").value);
+  if (!isFinite(sats) || sats <= 0) {
+    if (fTyp !== "kauf") return msg("Bitte Sats angeben.", "err");
+    const close = closeAtDate(date);
+    if (!close) return msg("Kein Kurs verfügbar – bitte Sats angeben.", "err");
+    sats = Math.round(eur / close * 1e8);
+    $("f-sats").value = String(sats);
+    msg("Aus Kurs berechnet: " + fmtInt(sats) + " Sats – zum Bestätigen erneut auf den Haken tippen.", "ok");
+    if (save.dataset.confirmed !== String(sats)) { save.dataset.confirmed = String(sats); return; }
+  }
+  delete save.dataset.confirmed;
+  sats = Math.abs(Math.round(sats));
+  const sSign = fTyp === "verkauf" || fTyp === "gebuehr" || (fTyp === "transfer" && fDir === "out") ? -1 : 1;
+  upsertMov({
+    id: fEditId || uid(), person: p, date, typ: fTyp,
+    sats: sSign * sats,
+    eur: needsEur ? (fTyp === "verkauf" ? -1 : 1) * Math.round(eur * 100) / 100 : 0,
+    who: $("f-who").value.trim(), label: $("f-label").value.trim(),
+    mod: Date.now(), del: 0
+  });
+  closeSheet("form");
+  person = p;
+  refreshAfterDataChange();
+  toast(fEditId ? "Bewegung aktualisiert" : TYP_NAME[fTyp] + " erfasst");
+  fEditId = null;
+});
+
+/* ═══════════ Einstellungen / Sync ═══════════ */
+const sMsg = (t, cls) => setMsg("s-msg", t, cls);
+$("settings-btn").addEventListener("click", () => {
+  const cfg = syncCfg();
+  $("s-token").value = cfg ? cfg.token : "";
+  $("s-gist").value = cfg ? cfg.gistId : "";
+  $("s-pass").value = cfg ? cfg.pass : "";
+  sMsg(cfg && cfg.lastSync ? "Zuletzt synchronisiert: " + new Date(cfg.lastSync).toLocaleString("de-DE") : "");
+  openSheet("set");
+});
+$$(".eye").forEach(b => b.addEventListener("click", () => $(b.dataset.eye).classList.toggle("show")));
+/* iOS-Autofill fernhalten: Felder sind readonly, bis sie wirklich fokussiert werden */
+["s-token", "s-gist", "s-pass"].forEach(id => {
+  const el = $(id), unlock = () => el.removeAttribute("readonly");
+  el.setAttribute("readonly", "");
+  el.addEventListener("touchstart", unlock, { passive: true });
+  el.addEventListener("focus", unlock);
+});
+/* Einrichtungs-Code: Zugang ohne Tippen aufs zweite Gerät bringen */
+const CODE_PREFIX = "BTCDASH1.";
+$("s-copycode").addEventListener("click", async () => {
+  const cfg = syncCfg();
+  if (!cfg || !cfg.token || !cfg.gistId || !cfg.pass) { toast("Erst hier verbinden, dann Code erzeugen"); return; }
+  if (!await ask({ title: "Einrichtungs-Code kopieren?", ok: "Kopieren",
+    text: "Der Code enthält Token, Gist-ID und dein Passwort im Klartext. Nur an dich selbst schicken und die Nachricht danach löschen." })) return;
+  const code = CODE_PREFIX + b64(new TextEncoder().encode(JSON.stringify({ t: cfg.token, g: cfg.gistId, p: cfg.pass })));
+  try { await navigator.clipboard.writeText(code); toast("Einrichtungs-Code kopiert"); }
+  catch (e) { await ask({ title: "Kopieren nicht möglich", text: "Code manuell markieren und kopieren.", input: true, value: code }); }
+});
+$("s-paste").addEventListener("click", async () => {
+  let text = "";
+  try { text = (await navigator.clipboard.readText() || "").trim(); }
+  catch (e) { text = await ask({ title: "Einrichtungs-Code", text: "Code hier einfügen.", ok: "Übernehmen", input: true }) || ""; }
+  if (!text.startsWith(CODE_PREFIX)) return sMsg("Kein Einrichtungs-Code in der Zwischenablage gefunden.", "err");
+  try {
+    const o = JSON.parse(new TextDecoder().decode(unb64(text.slice(CODE_PREFIX.length))));
+    if (![o.t, o.g, o.p].every(x => x && typeof x === "string")) throw new Error("unvollständig");
+    /* Ein fremder Code würde alle Bewegungen dieses Geräts in den Sync des Absenders hochladen: nie ohne Rückfrage */
+    const n = liveMovs().length;
+    if (!await ask({ title: "Code von deinem eigenen Gerät?", ok: "Ja, verbinden", danger: true,
+      text: "Wer diesen Code erstellt hat, sieht danach alles, was auf diesem Gerät steht" + (n ? " (" + (n === 1 ? "1 Bewegung" : n + " Bewegungen") + ")" : "") +
+        ". Hast du ihn von jemand anderem bekommen, brich ab." })) return sMsg("Abgebrochen. Es wurde nichts verbunden.");
+    setSyncCfg({ token: o.t, gistId: o.g, pass: o.p });
+    $("s-token").value = o.t; $("s-gist").value = o.g; $("s-pass").value = o.p;
+    sMsg("Code übernommen – verbinde …");
+    await doSync(false);
+    dirty = false;
+    sMsg("Verbunden und synchronisiert.", "ok");
+    toast("Gerät eingerichtet");
+    navigator.clipboard?.writeText("").catch(() => {}); /* Code mit Token und Passwort nicht in der Zwischenablage lassen */
+    refreshAfterDataChange();
+  } catch (e) {
+    sMsg("Code ungültig oder Verbindung fehlgeschlagen: " + (e.message || e), "err");
+  }
+});
+$("s-connect").addEventListener("click", async () => {
+  const token = $("s-token").value.trim(), gistId = $("s-gist").value.trim(), pass = $("s-pass").value;
+  if (!token) return sMsg("Bitte GitHub-Token eintragen.", "err");
+  if (!pass) return sMsg("Bitte Passwort eintragen.", "err");
+  if (!gistId && pass.length < 14) return sMsg("Bitte ein längeres Passwort wählen: mindestens 14 Zeichen, am besten 4 bis 5 zufällige Wörter.", "err");
+  const before = syncCfg();
+  setSyncCfg({ token, gistId, pass });
+  try {
+    sMsg("Prüfe Verbindung …");
+    if (!gistId) {
+      const g = await ghApi("/gists", { method: "POST", body: JSON.stringify({
+        description: "", public: false,
+        files: { [GIST_FILE]: { content: await storePayload(pass) } } }) });
+      setSyncCfg({ token, gistId: g.id, pass });
+      $("s-gist").value = g.id;
+      sMsg("Privates Gist angelegt und erster Stand hochgeladen. Diese Gist-ID am anderen Gerät eintragen.", "ok");
+    } else {
+      await doSync(false);
+      sMsg("Verbunden und synchronisiert.", "ok");
+    }
+    dirty = false;
+    syncStatus("ok", "Synchron");
+    toast("Sync eingerichtet");
+  } catch (e) {
+    if (!gistId && before && !syncCfg()?.gistId) setSyncCfg(before); /* neuer Gist nicht angelegt: bisherige Verbindung behalten */
+    sMsg("Fehler: " + (e.message || e), "err");
+    syncStatus("err", "Sync-Fehler");
+  }
+});
+$("s-sync-now").addEventListener("click", () => doSync(true).catch(() => {}));
+$("s-backup").addEventListener("click", downloadBackup);
+$("s-disconnect").addEventListener("click", async () => {
+  if (!await ask({ title: "Sync trennen?", text: "Der Zugang wird auf diesem Gerät entfernt. Deine Daten bleiben lokal erhalten.", ok: "Trennen", danger: true })) return;
+  setSyncCfg(null);
+  syncStatus("", "Lokal");
+  toast("Sync getrennt");
+});
+
+/* ═══════════ Import (Backup-JSON, Migrations-JSON, Numbers-CSV) – im Menü unter „Daten" ═══════════ */
+$("import-btn").addEventListener("click", () => $("import-input").click());
+$("import-input").addEventListener("change", async () => {
+  const f = $("import-input").files[0];
+  $("import-input").value = "";
+  if (!f) return;
+  try {
+    const text = await f.text();
+    let n = 0, bad = 0;
+    if (/^\s*[{[]/.test(text)) {
+      const o = JSON.parse(text);
+      if (Array.isArray(o.movements)) {
+        const before = STORE.movements.length;
+        const ok = cleanMovs(o.movements);
+        bad = o.movements.length - ok.length;
+        STORE.movements = mergeMovs(STORE.movements, ok);
+        n = STORE.movements.length - before;
+        saveStore(); markDirty();
+      } else if (o.tables) n = importTables(o.tables);
+      else throw new Error("Unbekanntes JSON-Format");
+    } else {
+      n = importTables(parseCsvAll(text));
+    }
+    refreshAfterDataChange();
+    closeSheet("set");
+    toast((n ? n + " Bewegungen importiert" : "Keine neuen Bewegungen gefunden") + (bad ? ", " + bad + " fehlerhafte übersprungen" : ""));
+  } catch (e) {
+    toast("Import fehlgeschlagen: " + (e.message || e));
+  }
+});
+
+/* ═══════════ Erscheinungsbild: folgt dem System, bis man es selbst umstellt ═══════════ */
+const sysDark = matchMedia("(prefers-color-scheme: dark)");
+const sysTheme = () => (sysDark.matches ? "dark" : "light");
+const storedTheme = () => { try { return localStorage.getItem(LS_THEME); } catch (e) { return null; } };
+function applyTheme(t) {
+  if (isPhone()) t = "dark"; /* iPhone: immer dunkel */
+  document.documentElement.dataset.theme = t;
+  $("theme-color").content = t === "dark" ? "#000000" : "#F2F2F7";
+  $("theme-toggle").setAttribute("aria-label", t === "dark" ? "Helles Design aktivieren" : "Dunkles Design aktivieren");
+  if (lastMarket && !isPhone()) renderCharts(lastMarket);
+}
+/* Wechsel zwischen iPhone- und Desktop-Breite (z. B. beim Drehen) */
+phoneMq.addEventListener("change", () => { applyTheme(storedTheme() || sysTheme()); if (lastMarket) render(lastMarket); });
+$("theme-toggle").addEventListener("click", () => {
+  const t = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+  /* Entspricht die Wahl wieder dem System, wird ihm künftig automatisch gefolgt */
+  try { t === sysTheme() ? localStorage.removeItem(LS_THEME) : localStorage.setItem(LS_THEME, t); } catch (e) {}
+  applyTheme(t);
+});
+sysDark.addEventListener("change", () => { if (!storedTheme()) applyTheme(sysTheme()); });
+applyTheme(storedTheme() || sysTheme());
+
+/* ═══════════ Start ═══════════ */
+const refreshSpot = () => fetchSpot().then(setLive).catch(() => {});
+(async () => {
+  renderPersonSelect();
+  rebuildAll();
+  try {
+    const { hist, fresh } = await loadHistory(t => { $("sk-note").textContent = t; });
+    const candles = hist.map(h => ({ t: h[0] * 1000, close: h[1] }));
+    lastMarket = { candles, live: candles[candles.length - 1].close, fetchedAt: Date.now(), liveOk: fresh };
+    await refreshSpot();
+    $("skeleton").hidden = true;
+    $("content").hidden = false;
+    render(lastMarket);
+    /* Live-Ticker (~5 Sekunden) */
+    setInterval(() => { if (!document.hidden) refreshSpot(); }, 5000);
+    if (!liveMovs().length && !(isPhone() && !syncCfg())) {
+      setTimeout(() => toast(syncCfg()
+        ? "Noch keine Daten – Sync läuft oder „+“ für die erste Bewegung"
+        : "Willkommen! " + (isPhone() ? "Über das Kürzel oben rechts" : "Im Menü (drei Punkte)") + " Sync verbinden oder Daten importieren"), 800);
+    }
+    maybeBackupReminder();
+    if (isPhone()) window.Phone?.remind();
+  } catch (e) {
+    document.querySelector(".spin").hidden = true;
+    $("sk-note").innerHTML = "Dashboard konnte nicht geladen werden.<br><small>" + esc(String(e && e.message || e)) + "</small>";
+  }
+  if (syncCfg()) doSync().catch(() => {});
+  else syncStatus("", "Lokal");
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) return;
+    if (syncCfg()) doSync().catch(() => {});
+    if (lastMarket) refreshSpot();
+  });
+  /* Service Worker: bei jedem Öffnen nach Updates fragen (iOS tut das in Home-Screen-Apps selten von sich aus);
+     übernimmt eine neue Version, lädt die Seite einmal neu, damit sie sofort sichtbar ist */
+  if ("serviceWorker" in navigator && location.protocol === "https:") {
+    const sw = navigator.serviceWorker, hadController = !!sw.controller;
+    let reloaded = false;
+    sw.addEventListener("controllerchange", () => {
+      if (!hadController || reloaded) return;
+      reloaded = true;
+      location.reload();
+    });
+    sw.register("sw.js", { updateViaCache: "none" }).then(reg => {
+      reg.update().catch(() => {});
+      document.addEventListener("visibilitychange", () => { if (!document.hidden) reg.update().catch(() => {}); });
+    }).catch(() => {});
+  }
+})();
+</script>
+
+<!-- ══════ iPhone-Ansicht: Darstellung und Bedienung; Daten, Sync und Kurse liefert das Skript oben ══════ -->
+<script>
+(() => {
+"use strict";
+const N=(v,d=2)=>Number(v).toLocaleString("de-DE",{minimumFractionDigits:d,maximumFractionDigits:d});
+const E=v=>N(v)+" €",S=v=>N(v,0)+" Sats",P=v=>(v>=0?"+":"−")+N(Math.abs(v))+" %",esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+/* Bestand: ab 1 ₿ (100 Mio. Sats) in Bitcoin mit allen acht Nachkommastellen, darunter in Sats */
+const B=v=>Math.abs(v)>=1e8?N(v/1e8,8)+" ₿":S(v);
+const COIN='<svg viewBox="0 0 24 24"><path d="M23.638 14.904c-1.602 6.43-8.113 10.34-14.542 8.736C2.67 22.05-1.244 15.525.362 9.105 1.962 2.67 8.475-1.243 14.9.358c6.43 1.605 10.342 8.115 8.738 14.548v-.002zm-6.35-4.613c.24-1.59-.974-2.45-2.64-3.03l.54-2.153-1.315-.33-.525 2.107c-.345-.087-.705-.167-1.064-.25l.526-2.127-1.32-.33-.54 2.165c-.285-.067-.565-.132-.84-.2l-1.815-.45-.35 1.407s.975.225.955.236c.535.136.63.486.615.766l-1.477 5.92c-.075.166-.24.406-.614.314.015.02-.96-.24-.96-.24l-.66 1.51 1.71.426.93.242-.54 2.19 1.32.327.54-2.17c.36.1.705.19 1.05.273l-.51 2.154 1.32.33.545-2.19c2.24.427 3.93.257 4.64-1.774.57-1.637-.03-2.58-1.217-3.196.854-.193 1.5-.76 1.68-1.93h.01zm-3.01 4.22c-.404 1.64-3.157.75-4.05.53l.72-2.9c.896.23 3.757.67 3.33 2.37zm.41-4.24c-.37 1.49-2.662.735-3.405.55l.654-2.64c.744.18 3.137.524 2.75 2.084v.006z"/></svg>';
+/* Wholecoiner-Schriftzug: Buchstaben leuchten in scheinbar zufälliger Folge auf; --x = Weg zur Mitte */
+const GLOW=t=>[...t].map((c,i)=>`<b aria-hidden="true" style="--t:${i*7%11*70}ms;--x:${((t.length-1)/2-i)*22}px">${c}</b>`).join("")+'<span class="coin" aria-hidden="true"><i>'+COIN+COIN+'</i></span>';
+const iso=t=>{const d=new Date(t);return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,0)+"-"+String(d.getDate()).padStart(2,0)},ts=dayTs,now=()=>Date.now();
+const ic=n=>`<svg class="i"><use href="#${n}"/></svg>`;
+
+/* Daten kommen aus dem Haupt-Skript (STORE, lastMarket, person) */
+const T=TYP_NAME;
+let MV=[],MINE=[],LIVE=0,daily=[],ready=false;
+function load(){
+  who=person||cfg.me||"–";
+  MV=liveMovs().map(m=>({id:m.id,p:m.person,d:m.date,typ:typFromMov(m),sats:m.sats,eur:m.eur||0,who:m.who||"",note:m.label||""}));
+  MINE=MV.filter(m=>m.p===who).sort((a,b)=>a.d<b.d?-1:a.d>b.d?1:0);
+  daily=lastMarket.candles.map(c=>({t:c.t,c:c.close}));LIVE=lastMarket.live;
+}
+const mine=()=>MINE;
+/* Verbraucherpreisindex für Deutschland (Destatis, 2020 = 100). Aktuelle Monatswerte ab 1991 liefert vpi.json im Repository:
+   eine GitHub Action holt sie täglich über die Bundesbank und speichert sie nur bei neuen Werten. Die App lädt die Datei bei jedem Start,
+   merkt sie sich für offline; nur ohne beides gilt der hier hinterlegte Stand (bis 11/2026, vor 2020 Jahresdurchschnitte). */
+const LS_VPI="btc-dash-vpi-v1",VPIY=[94.5,95,96.4,98.1,99.5];
+let VPI={start:"2015-01",values:VPIY.flatMap(v=>Array(12).fill(v)).concat([99.8,100.1,100.3,100.4,100.4,100.5,99.7,99.7,99.7,99.9,99.7,99.8,
+101,101.6,102.1,102.4,102.6,102.9,103.4,103.5,103.8,104.3,104.5,104.7,105.2,106,108.1,108.8,109.8,109.8,110.3,110.7,112.7,113.5,113.7,113.2,
+114.3,115.2,116.1,116.6,116.5,116.8,117.1,117.5,117.8,117.8,117.3,117.4,117.6,118.1,118.6,119.2,119.3,119.4,119.8,119.7,119.7,120.2,119.9,120.5,
+120.3,120.8,121.2,121.7,121.8,121.8,122.2,122.3,122.6,123,122.7,122.7,122.8,123.1,124.5,125.2,125,124.6,125.6,125.8,126.6,126.5,125.9])};
+const vpiOk=o=>o&&/^\d{4}-\d{2}$/.test(o.start)&&Array.isArray(o.values)&&o.values.length>=12&&o.values.every(v=>v>0);
+const vpiUse=o=>{if(!vpiOk(o))return false;const m=k=>+k.slice(0,4)*12+ +k.slice(5,7),e=x=>m(x.start)+x.values.length;if(e(o)<e(VPI))return false;VPI={start:o.start,values:o.values};return true};
+try{vpiUse(JSON.parse(localStorage.getItem(LS_VPI)))}catch(_){}
+fetch("vpi.json",{cache:"no-cache"}).then(r=>r.ok?r.json():null).then(o=>{if(vpiUse(o)){try{localStorage.setItem(LS_VPI,JSON.stringify(VPI))}catch(_){}if(ready&&isPhone())home()}}).catch(()=>{});
+/* Index im Monat des Datums; vor Beginn der Reihe der erste, nach ihrem Ende der letzte Wert */
+const vpi=d=>{const i=(+d.slice(0,4)-+VPI.start.slice(0,4))*12+(+d.slice(5,7))-(+VPI.start.slice(5,7));return VPI.values[Math.max(0,Math.min(VPI.values.length-1,i))]};
+/* Investiert in heutiger Kaufkraft: jede Einzahlung (und jeder Erlös) mit der Teuerung seit ihrem Monat hochgerechnet */
+const realInv=()=>mine().reduce((a,m)=>a+m.eur*VPI.values.at(-1)/vpi(m.d),0);
+/* Persönliches Allzeithoch des Portfoliowerts */
+const athOf=v=>{let ath=v,ad=now(),j=0,s=0;const ms=mine();for(const x of daily){while(j<ms.length&&ts(ms[j].d)<=x.t)s+=ms[j++].sats;if(s/1e8*x.c>ath){ath=s/1e8*x.c;ad=x.t}}return{ath,ad}};
+const mmjj=t=>new Date(t).toLocaleDateString("de-DE",{month:"2-digit",year:"2-digit"});
+/* Feine Kurse für 1T (15 Minuten) und 1W (1 Stunde): erst bei Bedarf laden, kurz zwischenspeichern */
+const intra={},GR={"1t":[900,1,3e5],"1w":[3600,7,9e5]};
+async function ensure(r){
+  const g=GR[r],x=intra[r]||(intra[r]={at:0,rows:null});
+  if(!g||x.busy||now()-x.at<g[2])return;
+  x.busy=true;
+  try{
+    const d=await fetchJson("https://api.exchange.coinbase.com/products/BTC-EUR/candles?granularity="+g[0]+"&start="+new Date(now()-g[1]*DAY).toISOString()+"&end="+new Date().toISOString());
+    if(Array.isArray(d)&&d.length>1)x.rows=d.filter(c=>okCandle([c[0],c[4]])).map(c=>({t:c[0]*1e3,c:c[4]})).sort((a,b)=>a.t-b.t);
+    x.at=now();
+  }catch(_){x.at=now()-g[2]+3e4}
+  x.busy=false;
+  if(ready&&isPhone()){home();if(!scrub&&rg[cur]===r&&$("detail").classList.contains("on"))detail()}
+}
+/* Anzeige-Einstellungen bleiben auf dem Gerät gespeichert */
+const LS_PHONE="btc-dash-phone-v1";let cfg={};try{cfg=JSON.parse(localStorage.getItem(LS_PHONE))||{}}catch(_){}
+const keep=()=>{Object.assign(cfg,{hide,avg:avgOn,inv:invOn,rg});try{localStorage.setItem(LS_PHONE,JSON.stringify(cfg))}catch(_){}};
+
+/* Breite des Namensfelds folgt dem Text, damit der Stift direkt daneben steht */
+let cx;
+const nameW=()=>{const n=$("me-n");cx=cx||document.createElement("canvas").getContext("2d");if(!cx)return;cx.font="500 28px "+getComputedStyle(n).fontFamily;n.style.width=Math.max(40,cx.measureText(n.value).width+8)+"px"};
+/* Zustand */
+let shake=false;const hint=()=>shake?"Schütteln, um anzuzeigen":"Zum Anzeigen tippen";
+let who="–",hide=!!cfg.hide,tab="eur",cur="preis",avgOn=cfg.avg??showBuys,invOn=cfg.inv??true,scrub=false;
+const R={"1t":["1T","Letzte 24 Stunden"],"1w":["1W","Letzte 7 Tage"],"1m":["1M","Letzte 30 Tage",30],"6m":["6M","Letzte 6 Monate",183],"1j":["1J","Letztes Jahr",365],max:["Alle","Gesamter Zeitraum"]};
+const rg={preis:"1m",wert:"max",stack:"max"};for(const k in rg)if(Object.keys(R).includes(cfg.rg?.[k]))rg[k]=cfg.rg[k];
+const cum=t=>{let s=0,e=0,k=0;for(const m of mine())if(ts(m.d)<=t){s+=m.sats;e+=m.eur;if(m.typ==="kauf")k+=m.sats}return{s,e,k}};
+/* Rendite des Portfolios: grün im Plus, rot im Minus */
+const gc=g=>g>=0?"up":"down";
+/* Investiert-Linie der Wertentwicklung nur im Zeitraum „Alle“ */
+const invAll=()=>invOn&&rg.wert==="max";
+/* Ø Kaufkurs im Kurs-Diagramm ebenso nur bei „Alle“: Kurs grün darüber, rot darunter */
+const avgAll=()=>avgOn&&rg.preis==="max";
+/* Verdeckte Beträge: Geheimzeichen statt Zahlen. Beim Verdecken erscheinen sie nacheinander, wechseln alle 50 ms und
+   rasten von links ein; manche sind gespiegelt oder stehen kopf. Die Anzahl ist fest und verrät nichts über den Betrag.
+   CY merkt sich die Zeichen je Stelle (k), damit der Live-Takt sie nicht verändert */
+let capH=70;
+const CY={},AZ="ABCDEFGHKLNPRSTUVXYZ023456789",rnd=()=>{const x=Math.random()<.5?-1:1,y=Math.random()<.5?-1:1;return`<i><svg viewBox="0 0 71 100"><text x="35.5" y="86" transform="matrix(${x} 0 0 ${y} ${35.5*(1-x)} ${(86-capH/2)*(1-y)})">${AZ[Math.random()*AZ.length|0]}</text></svg></i>`};
+let cyT=0,cyRun=0;
+/* Gespiegelt wird um die Mitte der Großbuchstaben (capH = ihre Höhe, aus der Schrift gemessen): so stehen alle Zeichen genau auf der Zeile */
+{const c=document.createElement("canvas").getContext("2d");if(c){c.font="600 1000px "+getComputedStyle(document.body).fontFamily;capH=c.measureText("H").actualBoundingBoxAscent/10||70}}
+const code=(k,n=4)=>{const a=CY[k]||(CY[k]=Array.from({length:n},()=>cyRun?"<i></i>":rnd()));return`<span class="cy" role="img" aria-label="ausgeblendet" data-k="${esc(k)}">${a.join("")}</span>`};
+function cyStep(){
+  const t=performance.now()-cyT;let busy=false;
+  for(const k in CY){const a=CY[k],n=a.length,end=250+n*185;a.forEach((c,i)=>{const at=i*180,fix=end-(n-1-i)*70;if(t<fix)busy=true;if(t>=at&&(c==="<i></i>"||t<fix&&Math.random()<.5))a[i]=rnd()})}
+  $$("#phone .cy").filter(e=>!busy||!e.closest(".page:not(.on)")).forEach(e=>{const a=CY[e.dataset.k];if(a)e.innerHTML=a.join("")});
+  if(!busy){clearInterval(cyRun);cyRun=0}
+}
+const cyStop=()=>{clearInterval(cyRun);cyRun=0;for(const k in CY)delete CY[k]};
+/* Text setzen; beim Live-Takt rollen nur die geänderten Ziffern */
+let live=false;
+const setT=(el,t)=>{const a=el.dataset.t;if(live&&a===t&&!el.querySelector(".cy"))return;
+  if(live&&a&&a.length===t.length&&!el.querySelector(".cy"))el.innerHTML=[...t].map((c,i)=>c===a[i]?esc(c):`<span class="dg">${esc(c)}</span>`).join("");else el.textContent=t;el.dataset.t=t};
+const put1=(el,t,h=hide)=>{if(h)el.innerHTML=code(el.id);else setT(el,t)};
+
+function series(kind){
+  const r=rg[kind];let c=daily;if(GR[r]){ensure(r);const w=intra[r].rows;c=w?w.filter(x=>x.t<now()-6e4).concat({t:now(),c:LIVE}):daily.slice(r==="1t"?-2:-8)}
+  if(R[r][2])c=daily.slice(-R[r][2]-1);
+  if(r==="max"&&kind!=="preis"){const f=ts(mine()[0]?.d??iso(now()));c=daily.filter(x=>x.t>=f-(kind==="stack"?DAY*1.5:DAY/2));if(c.length<2)c=daily.slice(-2)}
+  /* Portfoliowert beginnt frühestens am ersten Kauf; liegt der im Zeitraum, zählt ab 0 */
+  let z=r==="max";if(kind==="wert"&&!z&&mine()[0]){const f=ts(mine()[0].d)-DAY/2,n=c.filter(x=>x.t>=f);if(n.length<c.length&&n.length>1){c=n;z=true}}
+  const st=Math.ceil(c.length/210),jump=kind==="stack"&&r==="max";c=c.filter((x,i)=>i%st===0||i===c.length-1||jump&&i===1);
+  const o=c.map(x=>{const k=cum(x.t);return{t:x.t,c:x.c,inv:k.e,s:k.s,v:kind==="preis"?x.c:kind==="wert"?k.s/1e8*x.c:k.s,avg:k.s>0?k.e/k.s*1e8:null}});
+  /* Bezugslinien: zwischen den Käufen gleichmäßig ansteigend, danach weich gezogen; Anfang und Ende bleiben exakt */
+  for(const f of["inv","avg"]){
+    const r=o.map(x=>x[f]),q=r.slice();let a=0;
+    r.forEach((v,i)=>{if(v==null||r[a]==null){a=i;return}if(!i||v===r[i-1])return;for(let j=a+1;j<i;j++)q[j]=r[a]+(v-r[a])*(j-a)/(i-a);a=i});
+    let y=q;const n=y.length,w=Math.round(n*.045);
+    for(let k=0;k<3;k++)y=y.map((v,i)=>{if(v==null)return v;const m=Math.min(w,i,n-1-i);let t=0,c=0;for(let j=i-m;j<=i+m;j++)if(y[j]!=null){t+=y[j];c++}return t/c});
+    o.forEach((x,i)=>x[f+"L"]=y[i]);
+  }
+  /* Vergleichslinie des Portfoliowerts: „Alle“ = Investiert, sonst Startwert plus Käufe seither */
+  o.z=z;if(kind==="wert")for(const x of o)x.ref=z?x.invL:o[0].v+x.invL-o[0].invL;
+  return o;
+}
+/* Veränderung im Zeitraum; beim Portfoliowert ohne Einzahlungen gerechnet */
+function delta(kind,p,i=p.length-1){
+  const a=p[0],b=p[i],z=p.z;
+  if(kind==="wert"){const v0=z?0:a.v,e0=z?0:a.inv,g=b.v-v0-(b.inv-e0),q=v0+Math.max(0,b.inv-e0);return{g,q:q>0?g/q*100:0}}
+  return{g:b.v-a.v,q:a.v>0?(b.v/a.v-1)*100:0};
+}
+const col=(k,g)=>k==="stack"?"#f7931a":g>=0?"#1fbf4b":"#ff4a2e";
+
+/* Diagramm: randlos, ohne Achsen, Verlauf nach unten */
+function draw(el,kind,p,color,o={}){
+  const w=el.clientWidth||358,h=el.clientHeight||116;if(!w)return;
+  let vs=p.map(x=>x.v);if(o.ref)vs=vs.concat(p.map(o.ref).filter(x=>x!=null));
+  let lo=Math.min(...vs),hi=Math.max(...vs);if(hi===lo){hi+=1;if(lo)lo-=1}
+  const X=i=>i/(p.length-1)*w,Y=v=>(o.big?13:6)+(hi-v)/(hi-lo)*(h-(o.big?41:26));
+  const path=f=>{let d="",prev;p.forEach((q,i)=>{const v=f(q);if(v==null){prev=null;return}const x=X(i),y=Y(v);d+=prev?`C${(prev[0]+x)/2} ${prev[1]} ${(prev[0]+x)/2} ${y} ${x} ${y}`:`M${x} ${y}`;prev=[x,y]});return d};
+  const L=path(q=>q.v),id="g"+el.id,s=o.i??-1,cx=s>=0?X(s):w;
+  /* Rot/Grün nach Lage zur Vergleichslinie: harter Farbwechsel genau am Schnittpunkt, Fläche zwischen beiden Linien */
+  const G="#1fbf4b",D="#ff4a2e";let pen=color,area=`<path d="${L}L${w} ${h}L0 ${h}Z" fill="url(#${id})"/>`,defs="";
+  if(o.sign){
+    const rf=o.ref,df=p.map(q=>{const r=rf(q);return r==null?null:q.v-r}),c=x=>x==null?color:x>=0?G:D,st=[[0,c(df[0]||df[1])]];
+    /* Vor dem ersten Kauf (keine Bezugslinie) trägt die Linie ihre Grundfarbe */
+    for(let i=1;i<df.length;i++){const a=df[i-1],b=df[i],k=c(b);if(k===st.at(-1)[1])continue;st.push([Math.max(st.at(-1)[0],(i-1+(a!=null&&b!=null&&a!==b?a/(a-b):0))/(df.length-1)),k])}
+    const R0=path(rf),back=p.map((q,i)=>`L${X(i)} ${Y(rf(q)??q.v)}`).reverse().join(""),top=Math.min(...p.map(q=>Y(q.v))),bot=Math.max(...p.map(q=>Y(q.v)));
+    defs=`<linearGradient id="${id}s" gradientUnits="userSpaceOnUse" x1="0" x2="${w}" y1="0" y2="0">${st.map(([f,k],i)=>`<stop offset="${f}" stop-color="${k}"/><stop offset="${st[i+1]?.[0]??1}" stop-color="${k}"/>`).join("")}</linearGradient>`
+      +[["u",G,top,h*.94],["d",D,bot,0]].map(([n,k,a,b])=>`<linearGradient id="${id}${n}" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="${a}" y2="${b}"><stop stop-color="${k}" stop-opacity=".42"/><stop offset="1" stop-color="${k}" stop-opacity=".02"/></linearGradient><clipPath id="${id}${n}c"><path d="${R0}L${w} ${n==="u"?0:h}L0 ${n==="u"?0:h}Z"/></clipPath>`).join("");
+    area=["u","d"].map(n=>`<path d="${L}${back}Z" fill="url(#${id}${n})" clip-path="url(#${id}${n}c)"/>`).join("");
+    pen=`url(#${id}s)`;if(s>=0)color=c(df[s]);
+  }
+  let dots="";
+  if(o.buys?.size){const mx=Math.max(...[...o.buys.values()].map(b=>b.eur));
+    dots=[...o.buys].map(([i,b])=>{const x=Math.min(w-2,Math.max(2,X(i))),on=i===s;return`<path d="M${x} ${h-2}v${-(4+15*Math.sqrt(b.eur/mx))}" stroke="${color}" stroke-width="${p.length>100&&o.buys.size>24?2:3}" stroke-linecap="round" stroke-opacity="${on?1:s>=0&&X(i)>cx?.22:.6}"/>`}).join("")}
+  el.setAttribute("viewBox",`0 0 ${w} ${h}`);
+  el.innerHTML=`<defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop stop-color="${color}" stop-opacity=".34"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></linearGradient><clipPath id="c${id}"><rect width="${cx}" height="${h}"/></clipPath>${defs}</defs>
+  ${area}${o.ref?`<path class="ref" d="${path(o.ref)}" fill="none" stroke="#fff" stroke-opacity=".3" stroke-width="1" stroke-linecap="round"/>`:""}${s>=0?`<path d="${L}" fill="none" stroke="${pen}" stroke-opacity=".34" stroke-width="2" stroke-linejoin="round"/>`:""}<g clip-path="url(#c${id})"><path d="${L}" fill="none" stroke="${pen}" stroke-width="2" stroke-linejoin="round"/></g>
+  ${dots}${s>=0?`<path d="M${cx} 0V${h}" stroke="${color}" stroke-width="1" stroke-dasharray="4 4"/><circle cx="${cx}" cy="${Y(p[s].v)}" r="11.500" fill="#000" stroke="${color}" stroke-width="1"/><circle cx="${cx}" cy="${Y(p[s].v)}" r="4" fill="${color}"/>`:""}`;
+}
+/* Große Zahl im Kopf; der Bestand in Bitcoin bewusst kleiner als Euro-Beträge */
+const fit=(el,t,h)=>{if(h)el.innerHTML=code(el.id,6);else setT(el,t);el.style.fontSize=Math.min(t.endsWith("₿")?40:54,330/Math.max(5,t.length)/.56)+"px"};
+
+const SUB={kauf:m=>S(m.sats),x:m=>[m.who,m.note].filter(Boolean).join(" · ")||fd(m.d)},fd=d=>new Date(d+"T00:00").toLocaleDateString("de-DE",{day:"numeric",month:"short",year:"numeric"});
+const name=m=>m.typ==="transfer"?(m.sats<0?"Ausgang":"Eingang"):T[m.typ];
+const mvRow=(m,dt)=>{const e=m.eur!==0,sg=(m.sats>=0?"+":"−")+S(Math.abs(m.sats));return`<button class="mv card-tap" data-m="${esc(m.id)}"><span><b>${name(m)}</b><span>${esc([dt?fd(m.d):"",e&&!hide?S(Math.abs(m.sats)):"",m.who,m.note].filter(Boolean).join(" · ")||fd(m.d))}</span></span><b class="${!e&&m.sats>0?"up":""}">${hide?code("m"+m.id,3):e?E(Math.abs(m.eur)):sg}</b></button>`};
+
+/* Vor der ersten Bewegung gibt es noch keine Person in den Daten; dann gilt der beim Start eingegebene Name */
+const folk=()=>{const l=personList();return l.length?l:cfg.me?[cfg.me]:[]};
+const people=()=>{const o=personOptions(folk(),who);$$(".psel").forEach(s=>{s.innerHTML=o||"<option>–</option>"})};
+function home(){
+  const c=cum(Infinity),v=c.s/1e8*LIVE,g=v-c.e;
+  $("h1s").textContent=hide?hint():E(v);fit($("h1n"),B(c.s),hide);
+  $("h2s").innerHTML=hide?hint():`<span class="${gc(g)}">${P(c.e>0?g/c.e*100:0)} ${g>=0?"+":"−"}${E(Math.abs(g))}</span>`;fit($("h2n"),E(v),hide);
+  for(const k of["preis","stack","wert"]){const p=series(k),d=delta(k,p);draw($("m-"+k),k,p,col(k,d.g),k==="wert"&&invAll()?{ref:x=>x.ref,sign:1}:{});
+    if(k==="preis"){setT($("c-p"),E(LIVE));$("c-ps").textContent=lastMarket.liveOk?P(d.q):"Kurs vom "+fmtDate(daily.at(-1).t)+" (offline)"}
+    if(k==="stack")put1($("c-s"),B(c.s))
+    if(k==="wert"){put1($("c-w"),(d.g>=0?"+":"−")+E(Math.abs(d.g)));$("c-w").className="";$("c-ws").textContent=P(d.q)}}
+  const w=c.s/1e6;const full=w>=100&&!hide;$("w-l").hidden=full;$("w-o").hidden=!full;if(full&&!$("w-o").firstChild){$("w-o").innerHTML=GLOW("WHOLECOINER");$("w-o").onanimationend=e=>{if(e.animationName==="spread")$("w-o").classList.add("done")};$("w-o").onclick=e=>{e.stopPropagation();const o=$("w-o");if(o.classList.contains("done")){o.classList.remove("done");void o.offsetWidth}}}
+  put1($("w-a"),N(w,1)+" % Wholecoiner");$("w-b").textContent=hide?"":"Noch "+S(1e8-c.s);$("w-p").style.width=Math.min(100,hide?0:w)+"%";
+  const r=v-realInv(),pm=x=>(x>=0?"+":"−")+E(Math.abs(x));
+  const tl=[["sum","Investiert",E(c.e)],["line","Gewinn/Verlust",pm(g),gc(g)],["avg","Ø Kaufkurs",c.s>0&&c.e>0?E(c.e/c.s*1e8):"–"],["real","G/V inflationsbereinigt",pm(r),gc(r)]];
+  $("tiles").innerHTML=tl.map((x,i)=>`<div class="card tile"><small>${x[1]}</small><b class="${hide?"":x[3]||""}">${hide?code("t"+i):x[2]}</b></div>`).join("");
+  $$("#phone .ava").forEach(a=>{a.textContent=who;if(a.closest(".me"))a.style.fontSize=who.length>8?"13px":""});if(document.activeElement!==$("me-n")){$("me-n").value=who;nameW()}favUi();$("f-pl").textContent=who;
+}
+
+/* Echte iOS-Schalter (Attribut „switch“) liegen unsichtbar über der Grafik: nur so vibriert das iPhone beim Antippen */
+const SW=(a,on)=>`<span class="sw"><i></i><input type="checkbox" switch ${a}${on?" checked":""}></span>`;
+const swRow=(id,t,u,on)=>`<label class="kv"><span>${t}<small>${u}</small></span>${SW(`data-sw="${id}"`,on)}</label>`;
+
+/* Detailansicht */
+/* Wechsel des Zeitraums: alte Kurve verformt sich in die neue */
+const K=140,ys=p=>{
+  const v=p.map(x=>x.v),f=p.map(x=>cur==="wert"&&invAll()?x.ref??null:cur==="preis"&&avgAll()?x.avgL??null:null),al=v.concat(f.filter(x=>x!=null)),lo=Math.min(...al),hi=Math.max(...al);
+  const at=(a,i)=>{const t=i/(K-1)*(a.length-1),n=Math.floor(t),m=Math.min(n+1,a.length-1);return hi>lo?(a[n]+(a[m]-a[n])*(t-n)-lo)/(hi-lo):.5};
+  return Array.from({length:K},(_,i)=>({v:at(v,i),ref:f.some(x=>x==null)?null:at(f,i)}));
+};
+let mo=0,morphing=false;
+const calm=matchMedia("(prefers-reduced-motion:reduce)");
+function morph(a){
+  cancelAnimationFrame(mo);if(calm.matches)return;
+  const b=ys(pts),c=col(cur,delta(cur,pts).g),t0=performance.now(),p=pts;
+  (function f(t){const k=Math.min(1,Math.max(0,(t-t0)/420)),e=1-Math.pow(1-k,3);if(p!==pts){morphing=false;return}if(k===1){morphing=false;return detail(0/0)}morphing=true;
+    draw($("big"),cur,a.map((y,i)=>({v:y.v+(b[i].v-y.v)*e,ref:y.ref==null||b[i].ref==null?null:y.ref+(b[i].ref-y.ref)*e,t:0})),c,{big:1,ref:b[0].ref!=null?x=>x.ref:null,sign:b[0].ref!=null});mo=requestAnimationFrame(f)})(t0);
+}
+/* Käufe je Datenpunkt (mehrere am selben Punkt werden addiert) */
+let buys=new Map();
+const buysOf=p=>{const o=new Map();for(const m of mine())if(m.typ==="kauf"&&ts(m.d)>=p[0].t-DAY/2){let i=p.findIndex(q=>q.t>=ts(m.d));if(i<0)i=p.length-1;const b=o.get(i)||{eur:0,n:0};b.eur+=m.eur;b.n++;o.set(i,b)}return o};
+let pts=[];const TITLE={preis:"Bitcoin-Kurs",wert:"Wertentwicklung",stack:"Stack"};
+function detail(i=-1){
+  cancelAnimationFrame(mo);morphing=false;if(!(i>=0))i=-1;
+  if(i<0){pts=series(cur);buys=cur==="preis"?buysOf(pts):new Map()}const j=i<0?pts.length-1:i,q=pts[j],d=delta(cur,pts,j),all=delta(cur,pts),f=cur==="stack"?B:E,priv=hide&&cur!=="preis";
+  $("d-t").textContent=TITLE[cur];
+  $("d-c").textContent=i<0?R[rg[cur]][1]:(/1[tw]/.test(rg[cur])&&iso(q.t)===iso(now())?"Heute, ":"")+new Date(q.t).toLocaleString("de-DE",/1[tw]/.test(rg[cur])&&iso(q.t)===iso(now())?{hour:"2-digit",minute:"2-digit"}:/1[tw]/.test(rg[cur])?{weekday:"short",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}:{day:"numeric",month:"long",year:"numeric"});
+  {const b=i>=0&&cur==="preis"&&avgOn&&buys.get(i);if(b)$("d-c").textContent+=(b.n>1?" · "+b.n+" Käufe":" · Kauf")+(hide?"":" "+E(b.eur))}
+  fit($("d-n"),f(q.v),priv);
+  const sx=cur==="stack"&&rg.stack==="max";$("d-p").textContent=priv||sx||cur==="stack"&&!(pts[0].v>0)?"":P(d.q);$("d-d").textContent=priv||sx?"":(d.g>=0?"↗ ":"↘ ")+f(Math.abs(d.g));
+  $("d-p").className=cur==="stack"?"":gc(d.g);$("d-d").className=cur==="stack"?"mut":gc(d.g);
+  draw($("big"),cur,pts,col(cur,all.g),{big:1,i,buys:cur==="preis"&&avgOn?buys:null,ref:cur==="preis"&&avgAll()?x=>x.avgL:cur==="wert"&&invAll()?x=>x.ref:null,sign:cur==="wert"&&invAll()||cur==="preis"&&avgAll()});
+  $("big").setAttribute("aria-label",TITLE[cur]+", "+R[rg[cur]][1]);
+}
+function kvs(){
+  const c=cum(Infinity),v=c.s/1e8*LIVE,kv=(a,b)=>`<div class="kv"><span>${a}</span><b>${hide?code("k"+a,3):b}</b></div>`;
+  $("detail").dataset.k=cur;$("d-kv").hidden=cur==="stack";$("d-kv").innerHTML=cur==="preis"?kv("Insgesamt gekauft",S(c.k))+kv("Ø Kaufkurs",c.s>0?E(c.e/c.s*1e8):"–"):cur==="wert"?kv("Investiert",E(c.e))+(a=>kv("Allzeithoch · "+mmjj(a.ad),E(a.ath)))(athOf(v)):kv("Bestand",S(c.s))+kv("In Bitcoin","₿ "+N(c.s/1e8,8))+kv("Bis Wholecoiner",S(Math.max(0,1e8-c.s)));
+}
+function dkv(){
+  kvs();
+  $("d-o").style.visibility=cur==="stack"?"hidden":"";
+  $("op-l").innerHTML=cur==="preis"?swRow("avg","Käufe anzeigen","Balken am unteren Rand, höher bei größeren Beträgen. Im Zeitraum „Alle“ dazu der Ø Kaufkurs als Linie",avgOn):swRow("inv","Investiert-Linie anzeigen","Nur im Zeitraum „Alle“",invOn);
+  const rs=Object.keys(R).filter(r=>cur!=="stack"||!/1[t]/.test(r));$("seg").style.setProperty("--n",rs.length);$("seg").style.setProperty("--i",rs.indexOf(rg[cur]));
+  $("seg").innerHTML=Object.keys(R).filter(r=>cur!=="stack"||!/1[t]/.test(r)).map(r=>`<button data-r="${r}" aria-pressed="${r===rg[cur]}" class="${r===rg[cur]?"on":""}">${R[r][0]}</button>`).join("");
+}
+$("seg").onclick=e=>{const b=e.target.closest("button");if(b){const a=ys(pts);rg[cur]=b.dataset.r;keep();dkv();detail();home();morph(a)}};
+$("op-l").onchange=e=>{e.target.dataset.sw==="avg"?avgOn=e.target.checked:invOn=e.target.checked;keep();detail();home()};
+$("d-o").onclick=()=>sheet("opts");
+{const b=$("big");const mv=e=>{const r=b.getBoundingClientRect();let j=Math.max(0,Math.min(pts.length-1,Math.round((e.clientX-r.left)/r.width*(pts.length-1))));
+  if(cur==="preis"&&avgOn){const px=r.width/(pts.length-1);let d=5;const c=j;for(const k of buys.keys())if(Math.abs(k-c)*px<d){d=Math.abs(k-c)*px;j=k}}
+  detail(j)},end=()=>{if(scrub){scrub=false;detail()}};
+ b.onpointerdown=e=>{scrub=true;try{b.setPointerCapture(e.pointerId)}catch(_){}mv(e)};b.onpointermove=e=>{if(scrub)mv(e)};b.onpointerup=b.onpointercancel=end}
+
+/* Bewegungen */
+function list(){
+  const ms=[...mine()].reverse(),ty=$("f-typ").value,yr=$("f-jahr").value,q=$("q").value.trim().toLowerCase();
+  $("f-tl").textContent=ty?T[ty]:"Typ";$("f-jl").textContent=yr||"Jahr";
+  const hit=ms.filter(m=>(!ty||m.typ===ty)&&(!yr||m.d.startsWith(yr))&&(!q||[name(m),m.note,m.who,E(Math.abs(m.eur)),S(Math.abs(m.sats)),Math.abs(m.eur),Math.abs(m.sats),fd(m.d)].join(" ").toLowerCase().includes(q)));
+  const g=new Map();for(const m of hit){const d=new Date(m.d+"T00:00"),k=d.toLocaleDateString("de-DE",d.getFullYear()===new Date().getFullYear()?{month:"long"}:{month:"long",year:"numeric"});g.set(k,(g.get(k)||[]).concat(m))}
+  $("list").innerHTML=[...g].map(([k,a])=>`<h3>${k}</h3><div class="stack"><div class="card">${a.map(m=>mvRow(m,1)).join("")}</div></div>`).join("")||'<p class="demo">Keine Treffer</p>';
+}
+function filters(){const ty=$("f-typ").value,yr=$("f-jahr").value;$("f-typ").innerHTML='<option value="">Alle Typen</option>'+Object.entries(T).map(([k,v])=>`<option value="${k}">${v}</option>`).join("");const y=[...new Set(mine().map(m=>m.d.slice(0,4)))].reverse();$("f-jahr").innerHTML='<option value="">Alle Jahre</option>'+y.map(x=>`<option>${esc(x)}</option>`).join("");$("f-typ").value=ty;$("f-jahr").value=y.includes(yr)?yr:""}
+$("f-typ").onchange=$("f-jahr").onchange=$("q").oninput=list;
+/* Person wechseln; ohne Favorit gilt die Wahl auch nach dem nächsten Start */
+const pick=p=>{person=p;cfg.person=p;keep();refreshAfterDataChange()};
+/* Favorit (Stern): mit dieser Person öffnet das Dashboard immer; erneutes Antippen hebt ihn auf */
+const favUi=()=>{const f=$("me-fav"),on=!!cfg.fav&&cfg.fav===who;f.setAttribute("aria-pressed",on);f.setAttribute("aria-label",on?"Favorit entfernen":"Als Favorit festlegen")};
+$("me-fav").onclick=()=>{if(!mine().length)return toast("Erst eine Bewegung erfassen");const on=cfg.fav===who;if(on)delete cfg.fav;else cfg.fav=who;keep();favUi();try{navigator.vibrate?.(10)}catch(_){}toast(on?"Favorit entfernt":"Startet immer mit „"+who+"“")};
+$$(".psel").forEach(s=>s.onchange=()=>pick(s.value));
+
+/* Profil */
+$("me-l").innerHTML=[["Teilen und Hilfe",[["shr","App weitergeben","Nur die leere App, ohne deine Daten",,"share"],["hlp","Anleitung","Installieren, Backup, neues Handy",,"help"]]],["Anzeige",[["eye","Beträge ausblenden","","t-hide"],["shk","Schütteln","Blendet Beträge aus und wieder ein","t-shake"]]],["Sync zwischen eigenen Geräten",[["sync","Jetzt synchronisieren"," ",,"sync"],["copy","Einrichtungs-Code kopieren","Nur für dich: öffnet deine Daten",,"copy"],["in","Einrichtungs-Code einfügen","Vom eigenen anderen Gerät",,"paste"],["key","Zugangsdaten","Für Fortgeschrittene. Ohne Sync nicht nötig",,"key"],["cut","Sync auf diesem Gerät trennen","",,"cut"]]]].map(([h,a])=>`<h3>${h}</h3><div class="stack"><div class="card">${a.map(r=>{const c=`<span class="ic">${ic(r[0])}</span><span>${r[1]}${r[2]?`<small${r[4]==="sync"?' id="me-sync"':""}>${r[2]}</small>`:""}</span>`;return r[3]?`<label class="row">${c}<span style="margin-left:auto"></span>${SW(`id="${r[3]}"`)}</label>`:`<button class="row card-tap" data-act="${r[4]}">${c}<span class="ch">${ic("r")}</span></button>`}).join("")}</div></div>`).join("");
+
+/* Name antippen und ändern: gilt für alle Bewegungen der Person; vorhandene Namen werden nicht zusammengelegt */
+$("me-n").oninput=nameW;
+$("me-n").onkeydown=e=>{if(e.key==="Enter")e.target.blur();if(e.key==="Escape"){e.stopPropagation();e.target.value=who;e.target.blur()}};
+$("me-n").onblur=()=>{
+  const n=$("me-n").value.trim().replace(/\s+/g," "),old=who;
+  if(n&&n!==old){
+    if(!personList().length){cfg.me=n;keep();load();people();all();toast("Name geändert")}
+    else if(!mine().length)toast("Erst eine Bewegung erfassen");
+    else if(personList().some(p=>p!==old&&p.toLowerCase()===n.toLowerCase()))toast("„"+n+"“ gibt es schon");
+    else{const t=Date.now();STORE.movements.forEach(m=>{if(m.person===old){m.person=n;m.mod=t}});saveStore();markDirty();if(cfg.fav===old)cfg.fav=n;pick(n);toast("Name geändert")}
+  }else if(!n)toast("Der Name darf nicht leer sein");
+  $("me-n").value=who;nameW();
+};
+
+/* Seiten und Sheets */
+const all=()=>{if(!ready)return;home();list();$$(".hid").concat($("t-hide")).forEach(i=>i.checked=hide);$("pil").hidden=!hide;$("t-shake").checked=shake;if($("detail").classList.contains("on")){dkv();detail()}};
+const lock=()=>document.body.classList.toggle("lock",!!document.querySelector(".page.on,.sheet.on"));
+const page=(i,on=1)=>{$(i).classList.toggle("on",!!on);if(on)$(i).scrollTop=0;lock()},sheet=(i,on=1)=>{$(i).classList.toggle("on",!!on);$("ov").classList.toggle("on",!!on);lock()};
+const shut=()=>["form","opts"].forEach(i=>sheet(i,0)),toggle=()=>{hide=!hide;keep();cyStop();if(hide&&!calm.matches){cyT=performance.now();cyRun=setInterval(cyStep,50)}all();if(cyRun)cyStep()};
+$$(".hid").concat($("t-hide")).forEach(i=>i.onchange=toggle);$("ov").onclick=shut;
+
+/* Schütteln: drei kräftige Richtungswechsel innerhalb von 0,9 s schalten um */
+let peaks=[],last=null,quiet=0;
+function motion(e){
+  const a=e.accelerationIncludingGravity;if(!a||a.x==null)return;
+  const n=performance.now(),d=last?[a.x-last[0],a.y-last[1],a.z-last[2]]:[0,0,0];last=[a.x,a.y,a.z];
+  if(n<quiet||Math.hypot(...d)<13||/INPUT/.test(document.activeElement?.tagName)&&document.activeElement.type!=="checkbox")return;
+  const p=peaks.at(-1);if(p&&p.d[0]*d[0]+p.d[1]*d[1]+p.d[2]*d[2]>0)return;
+  peaks=peaks.filter(x=>n-x.n<900).concat({n,d});
+  if(peaks.length>=3){peaks=[];quiet=n+1000;try{navigator.vibrate?.(18)}catch(_){}toggle()}
+}
+async function setShake(on,quiet){
+  removeEventListener("devicemotion",motion);shake=false;
+  if(on){
+    let ok="DeviceMotionEvent"in window;
+    try{if(ok&&DeviceMotionEvent.requestPermission)ok=await DeviceMotionEvent.requestPermission()==="granted"}catch(_){ok=false}
+    if(ok){shake=true;addEventListener("devicemotion",motion);if(!quiet)toast("Schütteln ist an")}
+    else if(!quiet)toast("Kein Zugriff auf den Bewegungssensor. Bitte in der iOS-Abfrage erlauben.");
+  }
+  if(!quiet){cfg.shake=shake;keep()}
+  all();
+}
+/* Nach dem Start wieder einschalten; iOS verlangt dafür eine Berührung */
+if(cfg.shake){if(window.DeviceMotionEvent?.requestPermission)addEventListener("click",()=>setShake(true,true),{once:true,capture:true});else setTimeout(()=>setShake(true,true))}
+$("t-shake").onchange=e=>setShake(e.target.checked);
+
+/* Untere Leiste mit Glaslinse: antippen oder gedrückt halten und ziehen */
+const setTab=t=>{if(t===tab)return;tab=t;$$("#base button").forEach(x=>x.setAttribute("aria-pressed",x.dataset.t===t));for(const k of["btc","eur"])$("t-"+k).hidden=k!==t;scrollTo(0,0);$("t-"+t).scrollTop=0;home()};
+{
+  const nav=$("tabs"),lens=$("lens"),bs=$("base"),row=`<div class="lab">${$$("button",bs).map(b=>`<span>${b.innerHTML}</span>`).join("")}</div>`,W=92,H=54,TT=["eur","btc"];
+  lens.querySelector(".mid").innerHTML=row;lens.querySelector(".rim").innerHTML=row+row+row;
+  const mid=lens.querySelector(".mid .lab"),rim=$$(".rim .lab",lens);
+  let x=0,v=0,tx=0,p=0,pv=0,tp=0,run=0,pid=null,x0=0,from=0,moved=0,t0=0;
+  const paint=()=>{
+    const q=Math.max(0,p),sp=Math.min(16,Math.abs(v)*.9),w=W+20*q+sp,h=H+13*q-sp*.3,cx=x+W/2,L=cx-w/2;
+    nav.style.setProperty("--p",Math.min(1,q).toFixed(3));nav.style.setProperty("--q",(Math.min(1,q)*Math.min(1,Math.max(0,Math.min(Math.abs(x),Math.abs(W-x))-5)/20)).toFixed(3));lens.classList.toggle("hot",q>.04);
+    lens.style.cssText=`width:${w}px;height:${h}px;transform:translate(${L+4}px,${4+H/2-h/2}px)`;
+    const at=(el,k,dx)=>{el.style.transformOrigin=cx+"px "+H/2+"px";el.style.transform=`translate(${w/2-cx+dx}px,${h/2-H/2}px) scale(${k})`};
+    at(mid,1+.13*q,0);[-3.5,0,3.5].forEach((d,i)=>at(rim[i],1+.42*q,d*q));
+    const m=`linear-gradient(90deg,#000 ${L+3}px,transparent ${L+4}px,transparent ${L+w-4}px,#000 ${L+w-3}px)`;bs.style.webkitMaskImage=bs.style.maskImage=m;
+  };
+  const step=()=>{
+    if(calm.matches){x=tx;p=tp;v=pv=0}
+    v=(v+(tx-x)*.16)*.7;x+=v;pv=(pv+(tp-p)*.16)*.66;p+=pv;paint();
+    if(Math.abs(tx-x)+Math.abs(v)+Math.abs(tp-p)+Math.abs(pv)>.01)run=requestAnimationFrame(step);else{x=tx;p=tp;v=pv=0;run=0;paint()}
+  };
+  const go=()=>{if(!run)run=requestAnimationFrame(step)},to=i=>{tx=i*W;setTab(TT[i]);go()};
+  const idx=e=>{const r=nav.getBoundingClientRect();return Math.max(0,Math.min(1,Math.floor((e.clientX-r.left-4)/W)))};
+  nav.onpointerdown=e=>{if(pid!=null)return;pid=e.pointerId;try{nav.setPointerCapture(pid)}catch(_){}x0=e.clientX;moved=0;t0=performance.now();tx=idx(e)*W;from=tx;tp=1;go()};
+  nav.onpointermove=e=>{if(e.pointerId!==pid)return;const d=e.clientX-x0;if(Math.abs(d)>4)moved=1;if(moved){tx=Math.max(-7,Math.min(W+7,from+d));go()}};
+  const up=e=>{if(e.pointerId!==pid)return;pid=null;const i=e.type==="pointercancel"?TT.indexOf(tab):Math.max(0,Math.min(1,Math.round(tx/W)));to(i);setTimeout(()=>{if(pid==null){tp=0;go()}},Math.max(0,170-(performance.now()-t0)))};
+  nav.onpointerup=nav.onpointercancel=up;
+  bs.onclick=e=>{const b=e.target.closest("button");if(b)to(TT.indexOf(b.dataset.t))};
+  nav.oncontextmenu=e=>e.preventDefault();
+  paint();
+}
+$("o-act").onclick=()=>{filters();$("q").value="";list();page("act")};$("o-me").onclick=()=>{bInfo();page("me")};$("add").onclick=()=>form(null,"kauf");
+addEventListener("keydown",e=>{if(e.key==="Escape"&&!alertDone&&isPhone()){if(document.querySelector(".sheet.on"))shut();else $$(".page.on").forEach(p=>page(p.id,0))}},true);
+const ACT={backup,share:shareApp,help:()=>page("help"),link:async()=>{try{await navigator.clipboard.writeText(APP);toast("Link kopiert")}catch(_){ask({title:"Link zur App",text:"Markieren und kopieren.",input:true,value:APP})}},tok:()=>{page("help");$("h-tok").open=true;$("help").scrollTop=$("h-tok").offsetTop-104},go:()=>{const n=$("st-n").value.trim().replace(/\s+/g," ");if(!n)return $("st-n").focus();cfg.me=n;keep();$("st-n").blur();page("start",0);if(ready){load();people();all()}},
+  skip:()=>startName(),inst:async()=>{const p=prompt;prompt=null;if(!p)return;p.prompt();const c=await p.userChoice;if(c.outcome==="accepted")toast("Wird installiert. Danach die App über das neue Symbol öffnen")},import:()=>$("import-input").click(),
+  key:()=>{$("settings-btn").click();$("set-title").textContent="Zugangsdaten"},
+  sync:()=>syncCfg()?doSync(true).catch(()=>{}):(toast("Zuerst Zugangsdaten eintragen"),ACT.key()),
+  copy:()=>$("s-copycode").click(),paste:()=>{ACT.key();$("s-paste").click()},cut:()=>$("s-disconnect").click()};
+$("phone").addEventListener("click",e=>{const t=e.target.closest("[data-open],[data-new],[data-m],[data-close],[data-x],[data-act]");if(!t)return;const d=t.dataset;
+  if("close"in d)page(t.closest(".page").id,0);else if("x"in d)shut();else if(d.act)ACT[d.act]();
+  else if(d.open){cur=d.open;page("detail");dkv();detail()}else if(d.new)form(null,d.new,+d.dir||1);else if(d.m)form(MV.find(m=>m.id===d.m));
+});
+
+/* Backup: Teilen-Menü des Handys („In Dateien sichern“), sonst Download. Gilt erst als gesichert, wenn nicht abgebrochen wurde */
+const lastB=()=>+(localStorage.getItem(LS_BACKUP)||0);
+async function backup(){
+  if(!liveMovs().length)return toast("Noch nichts zu sichern");
+  const f=new File([JSON.stringify({exportedAt:new Date().toISOString(),schema:3,movements:liveMovs()},null,1)],"bitcoin-dashboard-backup-"+today()+".json",{type:"application/json"});
+  if(navigator.canShare?.({files:[f]})){
+    try{await navigator.share({files:[f]})}catch(e){if(e.name==="AbortError")return toast("Backup abgebrochen");downloadBackup();return bInfo()}
+    try{localStorage.setItem(LS_BACKUP,String(Date.now()))}catch(_){}toast("Backup gesichert");
+  }else downloadBackup();
+  bInfo();
+}
+const openCh=()=>liveMovs().filter(m=>(m.mod||0)>lastB()).length;
+const bInfo=()=>{const l=lastB(),n=openCh();$("me-b").textContent=!liveMovs().length?"":!l?"Noch kein Backup auf diesem Gerät":"Letztes Backup "+fmtDate(l)+(n?" · "+(n===1?"1 Bewegung":n+" Bewegungen")+" seither":" · alles gesichert")};
+/* Weitergeben: nur die Adresse der App; Daten liegen auf dem jeweiligen Gerät und gehen nicht mit */
+const APP=new URL("./",location.href).href;
+async function shareApp(){
+  try{if(navigator.share)await navigator.share({title:"Stack",url:APP});else{await navigator.clipboard.writeText(APP);toast("Link kopiert")}}
+  catch(e){if(e.name!=="AbortError")ask({title:"Link zur App",text:"Zum Weitergeben kopieren.",input:true,value:APP})}
+}
+/* Anleitung; die Schritte zur Installation nutzt auch die Startseite */
+const droid=/Android/.test(navigator.userAgent),home1=!!(navigator.standalone||matchMedia("(display-mode: standalone)").matches);
+const stp=a=>`<div class="card"><ol class="stp">${a.map(([t,u,g],i)=>`<li><span class="n">${i+1}</span><span><b>${t}</b>${u?`<small>${u}</small>`:""}</span>${g?`<span class="g">${ic(g)}</span>`:""}</li>`).join("")}</ol></div>`;
+const IOS=[["Unten in Safari auf Teilen tippen","Quadrat mit Pfeil nach oben. Nicht zu sehen? Zuerst auf ••• tippen","shr"],["„Zum Home-Bildschirm“ wählen","Dafür in der Liste nach unten wischen","add2"],["Oben rechts „Hinzufügen“ antippen","„Als Web-App öffnen“ muss eingeschaltet sein","ok"],["App über das neue Symbol öffnen","Es heißt „Stack“ und liegt bei deinen anderen Apps. Safari brauchst du nicht mehr"]];
+const AND=[["In Chrome oben rechts auf ⋮ tippen",""],["„Zum Startbildschirm hinzufügen“ wählen","Heißt manchmal auch „App installieren“","add2"],["„Installieren“ antippen","","ok"],["App über das neue Symbol öffnen","Es heißt „Stack“ und liegt bei deinen anderen Apps"]];
+const tx=t=>`<p class="txt">${t}</p>`,ME="Oben rechts auf deinen Namen tippen",SITE=APP.replace(/^https?:\/\/|\/$/g,"");
+const HELP=[
+["Einrichten",[
+  ["App auf dem iPhone installieren",tx("Öffne <b>"+SITE+"</b> in Safari. Dann:")+stp(IOS)],
+  ["App auf Android installieren",tx("Öffne <b>"+SITE+"</b> in Chrome. Dann:")+stp(AND)],
+  ["Jemandem die App geben",stp([[ME,""],["„App weitergeben“ antippen","","shr"],["Person auswählen und Link senden","Mehr musst du nicht tun. Der Link zeigt ihr die Installation"]])+tx("Sie bekommt eine leere App. Deine Zahlen gehen nicht mit.")]]],
+["Benutzen",[
+  ["Einen Kauf eintragen",stp([["Oben links auf + tippen","","plus"],["Datum und Euro-Betrag eingeben","Sats leer lassen, wenn du sie nicht kennst"],["„Speichern“ antippen","Hast du Sats leer gelassen, rechnet die App sie aus. Dann noch einmal „Speichern“ antippen","ok"]])+tx("Genauer wird es, wenn du die Sats aus der Abrechnung deiner Börse einträgst.")],
+  ["Etwas ändern oder löschen",stp([["Oben rechts auf die Uhr tippen","Dort stehen alle Käufe und anderen Bewegungen","clock"],["Die Bewegung antippen",""],["Ändern und „Speichern“ antippen","Oder ganz unten „Bewegung löschen“"]])],
+  ["Beträge verstecken",tx("Die große Zahl antippen, dann verwandeln sich alle Beträge in Geheimzeichen. Noch einmal antippen zeigt sie wieder. Im Profil kannst du auch Schütteln einschalten.")]]],
+["Daten sichern",[
+  ["Backup sichern",stp([[ME,""],["„Backup sichern“ antippen",""],["„In Dateien sichern“ wählen","Dafür in der Liste nach unten wischen"],["„iCloud Drive“ wählen, dann „Sichern“","So ist die Datei auch da, wenn das Handy weg ist"]])+tx("<b>Hat es geklappt?</b> Im Profil steht dann „Letztes Backup“ mit dem heutigen Datum.")+tx("<b>Android:</b> Die Datei landet meist unter „Downloads“. Kopiere sie von dort in Google Drive.")+tx("<b>Wie oft?</b> Am besten nach jedem Kauf. Die App erinnert dich erst, wenn etwas zwei Wochen ungesichert ist. Schicke die Datei niemandem, sie ist nicht verschlüsselt.")],
+  ["Neues Handy oder App gelöscht",stp([["Altes Handy noch da? Dort „Backup sichern“","Sonst nimmst du die letzte Backup-Datei"],["Auf dem neuen Handy die App installieren","Adresse: "+SITE],["App öffnen, „Backup laden“ antippen",""],["Datei in iCloud Drive auswählen","Sie heißt „bitcoin-dashboard-backup“ mit Datum. Bei mehreren die neueste"]])+tx("Das neue Handy muss mit derselben Apple-ID angemeldet sein, sonst fehlt die Datei. Ohne Backup-Datei und ohne Sync lassen sich die Daten nicht zurückholen.")],
+  ["Wo liegen meine Daten?",tx("Nur auf deinem Handy. Es gibt kein Konto, und niemand sieht die Zahlen der anderen. Nur mit Sync liegt zusätzlich eine verschlüsselte Kopie in deinem GitHub-Konto.")+tx("<b>Wichtig:</b> Wer die App vom Handy löscht, löscht auch die Daten. Vorher immer ein Backup sichern.")]]],
+["Wenn etwas nicht klappt",[
+  ["„Zum Home-Bildschirm“ fehlt",tx("Meist ist der Link in WhatsApp, Instagram oder einer anderen App offen, nicht in Safari. Öffne Safari, tippe oben oder unten in die Adresszeile und gib ein:")+tx("<b>"+SITE+"</b>")+tx("Ist es Safari, wische in der Teilen-Liste ganz nach unten.")],
+  ["Die App ist plötzlich leer",tx("Prüfe zuerst, ob du sie über das Symbol geöffnet hast. Safari und die App haben getrennte Daten.")+tx("Ist sie auch dort leer, tippe im Profil auf „Backup laden“ und wähle die neueste Datei.")],
+  ["Der Kurs ist veraltet",tx("Steht „offline“ dabei, fehlt das Internet. Deine Einträge funktionieren trotzdem, der Kurs kommt von selbst nach.")],
+  ["Neuerungen fehlen",tx("App ganz schließen und zweimal öffnen. Die Version steht im Profil ganz unten.")]]],
+["Nur mit Sync über GitHub",[
+  ["Brauche ich das?",tx("Nein, wenn du die App auf einem einzigen Handy nutzt und Backups sicherst. Sync hält mehrere eigene Geräte gleich und braucht ein GitHub-Konto.")],
+  ["Zweites eigenes Gerät verbinden",stp([["Altes Gerät: im Profil „Einrichtungs-Code kopieren“","","copy"],["Den Code an dich selbst schicken","Zum Beispiel per AirDrop oder als Notiz"],["Neues Gerät: App installieren und öffnen",""],["Dort den Code kopieren",""],["In der App „Eigenes Gerät mit Sync verbinden“ antippen","Fragt das iPhone nach dem Einsetzen, erlauben. Danach „Ja, verbinden“ antippen"],["Notiz oder Nachricht mit dem Code löschen",""]])+tx("<b>Gib den Code niemals weiter.</b> Wer ihn hat, sieht und ändert deine Daten.")],
+  ["Token erneuern",stp([["Bei GitHub anmelden",'<a href="https://github.com/settings/tokens" target="_blank" rel="noopener">github.com/settings/tokens</a>'],["Den Namen deines Tokens antippen","Liste leer? Links unter „Fine-grained tokens“ nachsehen"],["„Regenerate token“ antippen","Neues Ablaufdatum wählen und noch einmal bestätigen"],["Neuen Token sofort kopieren","GitHub zeigt ihn nur dieses eine Mal"],["Hier „Zugangsdaten öffnen“ antippen","Taste unter dieser Liste","key"],["Bei „GitHub-Token“ alles löschen und den neuen einsetzen","Gist-ID und Passwort nicht anfassen"],["„Verbinden & synchronisieren“ antippen","Fertig, wenn „Verbunden und synchronisiert“ erscheint","ok"]])+'<div style="padding:4px 16px 16px"><button class="bt w" data-act="key">Zugangsdaten öffnen</button></div>'+tx("<b>Token bei GitHub gelöscht?</b> Dort „Generate new token (classic)“ wählen, nur das Häkchen bei „gist“ setzen, dann weiter mit dem Kopieren.")+tx("Was in der Zwischenzeit dazukam, holt der Sync von selbst nach. Auf deinen anderen Geräten den neuen Token ebenfalls eintragen.")]]]];
+$("help-l").innerHTML=HELP.map(([h,a])=>`<h3>${h}</h3><div class="stack">${a.map(([t,b])=>`<details class="card hq"${t==="Token erneuern"?' id="h-tok"':""}><summary><span>${t}</span>${ic("dn")}</summary>${b}</details>`).join("")}</div>`).join("");
+/* Link in WhatsApp, Instagram u. a. geöffnet: deren eingebauter Browser kann nicht installieren */
+const alien=/iPhone|iPad/.test(navigator.userAgent)&&!/Safari\//.test(navigator.userAgent)&&!home1;
+/* Start ohne Daten: im Browser die Installation, in der installierten App Name oder Backup */
+let prompt=null;
+const startBox=h=>{$("start").firstElementChild.innerHTML='<img class="logo" src="symbol-180.png" alt="">'+h};
+const startName=()=>startBox('<h1>Willkommen</h1><p class="lead">Wie heißt du? Ein kurzer Name oder Kürzel genügt.</p><input class="nam" id="st-n" maxlength="12" placeholder="Name" aria-label="Name" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="go"><p class="lead" style="padding-top:16px">'+(home1||droid?"Alles bleibt auf diesem Handy. Kein Konto nötig.":"Nur zum Ausprobieren: Was du hier im Browser einträgst, ist später in der installierten App nicht da.")+'</p><div class="end"><button class="bt w" data-act="go">Loslegen</button><button class="bt" data-act="import">Backup laden</button><button class="lnk" data-act="paste">Eigenes Gerät mit Sync verbinden</button></div>');
+const startInst=()=>startBox('<h1>Als App installieren</h1><p class="lead">Dauert eine halbe Minute. Kein App Store, kein Konto.</p>'+(alien?stp([["Diese Seite ist noch nicht in Safari offen","Unten „Link kopieren“ antippen"],["Safari öffnen","Das blaue Symbol mit dem Kompass"],["Link in die Adresszeile einsetzen","Zeile gedrückt halten, dann „Einsetzen und öffnen“"]]):prompt?"":stp(droid?AND:IOS))+'<div class="end">'+(alien?'<button class="bt w" data-act="link">Link kopieren</button>':prompt?'<button class="bt w" data-act="inst">App installieren</button>':"")+'<button class="lnk" data-act="skip">Ohne Installation ausprobieren</button></div>');
+addEventListener("beforeinstallprompt",e=>{e.preventDefault();prompt=e;if($("start").classList.contains("on")&&!$("st-n"))startInst()});
+$("start").addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target.id==="st-n")ACT.go()});
+const startUp=()=>{if(!isPhone()||liveMovs().length||syncCfg()||cfg.me)return;home1?startName():startInst();$("phone").hidden=false;page("start")};
+
+/* Formular */
+let ed=null,typ="kauf",dir=1;
+$("fo-typ").innerHTML=Object.entries(T).map(([k,v])=>`<button data-y="${k}">${v}</button>`).join("");
+const look=()=>{$$("#fo-typ button").forEach(b=>b.classList.toggle("on",b.dataset.y===typ));$$("#fo-dir button").forEach(b=>b.classList.toggle("on",+b.dataset.d===dir));$("fo-typ").style.cssText=`--n:5;--i:${Object.keys(T).indexOf(typ)}`;$("fo-dir").style.setProperty("--n",2);$("fo-dir").style.setProperty("--i",dir>0?0:1);$("fo-dir").hidden=typ!=="transfer";$("r-e").hidden=!/kauf/.test(typ);$("l-e").textContent=typ==="verkauf"?"Erlös (€)":"Euro";$("i-s").placeholder=typ==="kauf"?"leer = aus Kurs":"Menge";$("fo-m").textContent=typ==="kauf"?"Sats leer lassen, dann werden sie aus dem Tageskurs berechnet.":""};
+$("i-p").onchange=async e=>{
+  const s=e.target;if(s.value!=="__neu__")return;
+  const n=await ask({title:"Neue Person",text:"Kurzer Name oder Kürzel.",ok:"Hinzufügen",input:true});
+  if(n){const o=document.createElement("option");o.value=o.textContent=n;s.insertBefore(o,s.lastChild);s.value=n}else s.value=person||"";
+};
+function form(m,t,d=1){$("i-p").innerHTML=(personOptions(folk(),m?m.p:who)||'<option value="">Bitte wählen</option>')+'<option value="__neu__">+ Neue Person …</option>';ed=m;typ=m?m.typ:t;dir=m?(m.sats<0?-1:1):d;$("fo-t").textContent=m?"Bewegung bearbeiten":"Neue Bewegung";$("del").hidden=!m;$("i-d").value=m?m.d:iso(now());$("i-d").max=iso(Date.now());$("i-e").value=m&&m.eur?String(Math.abs(m.eur)).replace(".",","):"";$("i-s").value=m?Math.abs(m.sats):"";$("i-w").value=m?m.who:"";$("i-n").value=m?m.note:"";look();sheet("form")}
+$("fo-typ").onclick=e=>{const b=e.target.closest("button");if(b){typ=b.dataset.y;look()}};$("fo-dir").onclick=e=>{const b=e.target.closest("button");if(b){dir=+b.dataset.d;look()}};
+$("save").onclick=()=>{const say=t=>{$("fo-m").textContent=t},money=/kauf/.test(typ),e=money?parseNum($("i-e").value):0,p=$("i-p").value;let s=parseNum($("i-s").value);
+  if(!p||p==="__neu__")return say("Bitte eine Person wählen.");
+  if(!$("i-d").value||$("i-d").value>iso(Date.now()))return say("Bitte ein gültiges Datum angeben.");if(money&&!(e>0))return say("Bitte einen Euro-Betrag angeben.");
+  if(!(s>0)){if(typ!=="kauf")return say("Bitte Sats angeben.");const k=closeAtDate($("i-d").value);if(!k)return say("Kein Kurs verfügbar. Bitte Sats angeben.");s=Math.round(e/k*1e8);$("i-s").value=s;return say("Aus Kurs berechnet: "+S(s)+". Zum Bestätigen noch einmal speichern.")}
+  const neg=/verkauf|gebuehr/.test(typ)||typ==="transfer"&&dir<0,m={id:ed?ed.id:uid(),person:p,date:$("i-d").value,typ,sats:Math.round(neg?-Math.abs(s):Math.abs(s)),eur:money?(typ==="verkauf"?-1:1)*Math.round(e*100)/100:0,who:$("i-w").value.trim(),label:$("i-n").value.trim(),mod:Date.now(),del:0};
+  upsertMov(m);shut();pick(p);toast(ed?"Bewegung aktualisiert":name(m)+" erfasst")};
+$("del").onclick=async()=>{if(!ed||!await ask({title:"Bewegung löschen?",text:"Das lässt sich nicht rückgängig machen.",ok:"Löschen",danger:true}))return;deleteMov(ed.id);shut();refreshAfterDataChange();toast("Bewegung gelöscht")};
+/* Fenster am Griff nach unten ziehen */
+$$("#phone .sheet").forEach(sh=>{
+  const g=sh.querySelector(".grab");let y=null;
+  g.style.touchAction="none";
+  g.onpointerdown=e=>{y=e.clientY;try{g.setPointerCapture(e.pointerId)}catch(_){}sh.style.transition="none"};
+  g.onpointermove=e=>{if(y!=null)sh.style.translate="0 "+Math.max(0,e.clientY-y)+"px"};
+  g.onpointerup=g.onpointercancel=e=>{if(y==null)return;const d=e.clientY-y;y=null;sh.style.transition=sh.style.translate="";if(d>70)shut()};
+});
+
+/* Schnittstelle fürs Haupt-Skript: update = Daten geändert, tick = neuer Live-Kurs, sync = Sync-Status */
+const inDetail=()=>$("detail").classList.contains("on");
+const draws=()=>{if(!ready||!isPhone())return;home();if(inDetail()&&!scrub&&!morphing)detail()};
+window.Phone={
+  /* Daten importiert oder synchronisiert: Startseite schließen */
+  data(){if(liveMovs().length&&$("start").classList.contains("on"))page("start",0);bInfo()},
+  /* Ans Backup erinnern: Bewegungen seit mehr als 14 Tagen weder als Datei noch per Sync gesichert */
+  remind(){setTimeout(()=>{if(alertDone)return;const s=Math.max(lastB(),syncCfg()?.lastSync||0),o=liveMovs().filter(m=>(m.mod||0)>s);if(o.length&&Date.now()-Math.min(...o.map(m=>m.mod||0))>14*DAY)toast((syncCfg()?"Sync läuft seit Längerem nicht. ":"")+"Zeit für ein Backup: im Profil „Backup sichern“")},syncCfg()?8000:3000)},
+  /* Abgelaufener Token: höchstens einmal am Tag nachfragen und nie über ein offenes Fenster */
+  async token(){if(!isPhone()||alertDone||cfg.tok===today()||document.querySelector(".page.on,.sheet.on,.sheet.open"))return;cfg.tok=today();keep();
+    if(await ask({title:"Token abgelaufen",text:"Neue Bewegungen werden nicht mehr bei GitHub gesichert. Auf diesem Handy ist alles da.",ok:"Erneuern"}))ACT.tok()},
+
+  update(){load();ready=true;$("phone").hidden=false;people();filters();all()},
+  tick(){if(!ready)return;LIVE=lastMarket.live;const c=lastMarket.candles.at(-1);daily.at(-1).c=c.close;live=true;draws();if(inDetail()&&!scrub)kvs();live=false},
+  sync(){const t=$("sync-text").textContent,on=!!syncCfg();for(const a of["sync","copy","cut"])document.querySelector(`#me-l [data-act="${a}"]`).hidden=!on;const bad=!!syncCfg()?.bad;$("me-w").hidden=!bad;$("me-sync").textContent=bad?"Token abgelaufen":syncCfg()?t:"Nicht verbunden";$("me-sync").style.color=bad?"var(--down)":"";$("o-me").classList.toggle("err",/err/.test($("sync-dot").className))}
+};
+{const st=[cfg.fav,cfg.person].find(p=>p&&personList().includes(p));if(isPhone()&&st){person=st;renderPersonSelect();rebuildAll()}}
+Phone.sync();bInfo();startUp();
+/* Waren die Kurse schneller da als dieses Skript, die Ansicht jetzt nachholen (sonst bliebe sie leer) */
+if(isPhone()&&lastMarket&&!$("content").hidden&&!ready)Phone.update();
+/* Angezeigte Version (= Cache-Version in sw.js); zeigt, ob das Update angekommen ist */
+/* Alte Testwahl der Kopfleiste aus den Geräteeinstellungen entfernen */
+if("hdr"in cfg){delete cfg.hdr;try{localStorage.setItem(LS_PHONE,JSON.stringify(cfg))}catch(_){}}
+$("me-v").textContent="Version 0.1.0 Beta";
+/* Auch die Diagramme selbst beobachten: ihre Höhe ergibt sich aus dem freien Platz der Seite */
+if("ResizeObserver"in window){const ro=new ResizeObserver(draws);ro.observe($("home"));ro.observe($("big"));$$("#home .mini").forEach(m=>ro.observe(m))}
+})();
+</script>
+</body>
+</html>
