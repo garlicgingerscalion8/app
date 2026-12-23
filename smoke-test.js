@@ -226,7 +226,7 @@ async function mathTest() {
   let n = 0;
   const mv = (ago, typ, sats, eur = 0) => ({ id: "h" + n++, person: "AB", date: day(ago), typ, sats, eur, mod: 1, del: 0 });
   const step = (...l) => ago => { let r = l[0][1]; for (const [x, y] of l) if (ago <= x) r = y; return r; };
-  const open = async (ms, price, shift = 0) => {
+  const open = async (ms, price, shift = 0, idx = null) => {
     const d = new JSDOM(html.replace(/<script src=[^>]+><\/script>/g, ""), { runScripts: "outside-only", url: "https://math.test/" }), q = d.window;
     q.matchMedia = m => ({ matches: /max-width: 699/.test(m) || /reduced-motion/.test(m), addEventListener() {} });
     q.requestAnimationFrame = cb => setTimeout(() => cb(q.performance.now()), 0);
@@ -236,7 +236,7 @@ async function mathTest() {
     const ago = t => Math.floor((T0 - Math.floor(t / D) * D) / D);
     q.fetch = async url => ({ ok: true, status: 200, json: async () => {
       const u = new URL(url, "https://math.test/");
-      if (/vpi/.test(u.pathname)) return null;
+      if (/vpi/.test(u.pathname)) return idx;
       if (!/candles/.test(u.pathname)) return { price: String(price(ago(q.NOW))) };
       const g = +u.searchParams.get("granularity") * 1000, a = Date.parse(u.searchParams.get("start")), e = Math.min(q.NOW, Date.parse(u.searchParams.get("end"))), o = [];
       for (let t = Math.max(Math.ceil(a / g) * g, T0 - 1200 * D); t <= e; t += g) o.push([t / 1000, 0, 0, 0, price(ago(t))]);
@@ -248,39 +248,62 @@ async function mathTest() {
     await sleep(300);
     const e = id => q.document.getElementById(id), tap = x => x.dispatchEvent(new q.Event("click", { bubbles: true }));
     tap(q.document.querySelector('[data-open="wert"]'));
-    const val = async r => { tap(e("seg").querySelector('[data-r="' + r + '"]')); await sleep(20); tap(e("seg").querySelector('[data-r="' + r + '"]')); return e("d-p").textContent + " " + e("d-d").textContent; };
+    const val = async r => { tap(e("seg").querySelector('[data-r="' + r + '"]')); await sleep(20); tap(e("seg").querySelector('[data-r="' + r + '"]')); return e("d-p").textContent + " " + e("d-n").textContent; };
     return { q, e, val };
   };
   const is = async (name, x, r, want) => { const got = await x.val(r); check("Rechnung " + name + " (" + r + ")", got === want, got); };
   let x = await open([mv(400, "kauf", 2 * M, 1000)], step([1200, 50000], [200, 60000], [90, 70000], [20, 75000], [4, 80000], [0, 82000]));
-  for (const [r, want] of [["1t", "+2,50 % ↗ 40,00 €"], ["1w", "+9,33 % ↗ 140,00 €"], ["1m", "+17,14 % ↗ 240,00 €"], ["6m", "+36,67 % ↗ 440,00 €"], ["1j", "+64,00 % ↗ 640,00 €"], ["max", "+64,00 % ↗ 640,00 €"]]) await is("ein Kauf", x, r, want);
+  for (const [r, want] of [["1t", "+2,50 % +40,00 €"], ["1w", "+9,33 % +140,00 €"], ["1m", "+17,14 % +240,00 €"], ["6m", "+36,67 % +440,00 €"], ["1j", "+64,00 % +640,00 €"], ["max", "+64,00 % +640,00 €"]]) await is("ein Kauf", x, r, want);
   x = await open([mv(100, "kauf", 3 * M, 3000), mv(3, "transfer", -M)], step([1200, 100000]));
-  for (const r of ["1w", "1m", "max"]) await is("Transfer Ausgang ist kein Verlust", x, r, "+0,00 % ↗ 0,00 €");
+  for (const r of ["1w", "1m", "max"]) await is("Transfer Ausgang ist kein Verlust", x, r, "+0,00 % +0,00 €");
   check("Rechnung Kopfzeile wie Diagramm", x.e("h2s").textContent === "+0,00 % +0,00 €", x.e("h2s").textContent);
   x = await open([mv(100, "kauf", 3 * M, 3000), mv(10, "transfer", M)], step([1200, 100000]));
-  await is("Transfer Eingang ist kein Gewinn", x, "1m", "+0,00 % ↗ 0,00 €");
+  await is("Transfer Eingang ist kein Gewinn", x, "1m", "+0,00 % +0,00 €");
   x = await open([mv(100, "kauf", 3 * M, 3000), mv(10, "geschenk", M)], step([1200, 100000], [5, 110000]));
-  for (const r of ["1m", "max"]) await is("Geschenk zählt erst ab dem Tageskurs", x, r, "+10,00 % ↗ 400,00 €");
+  for (const r of ["1m", "max"]) await is("Geschenk zählt erst ab dem Tageskurs", x, r, "+10,00 % +400,00 €");
   x = await open([mv(100, "kauf", 3 * M, 3000), mv(10, "gebuehr", -M / 100)], step([1200, 100000]));
-  await is("Gebühr ist ein Verlust", x, "max", "−0,33 % ↘ 10,00 €");
+  await is("Gebühr ist ein Verlust", x, "max", "−0,33 % −10,00 €");
   x = await open([mv(100, "kauf", 2 * M, 1000), mv(50, "verkauf", -.6 * M, -900)], step([1200, 50000], [60, 150000]));
-  await is("Verkauf: Prozent auf den höchsten Einsatz", x, "max", "+200,00 % ↗ 2.000,00 €");
+  await is("Verkauf: Prozent auf den höchsten Einsatz", x, "max", "+200,00 % +2.000,00 €");
   x = await open([mv(100, "kauf", 2 * M, 1000), mv(50, "verkauf", -M, -1500)], step([1200, 50000], [60, 150000]));
-  await is("Verkauf: Investiert negativ", x, "max", "+200,00 % ↗ 2.000,00 €");
+  await is("Verkauf: Investiert negativ", x, "max", "+200,00 % +2.000,00 €");
   x = await open([mv(100, "kauf", M, 1000), mv(20, "kauf", M, 1000), mv(10, "verkauf", -M, -1100)], step([1200, 100000], [12, 110000]));
-  await is("Kauf und Verkauf im Zeitraum", x, "1m", "+10,00 % ↗ 200,00 €");
+  await is("Kauf und Verkauf im Zeitraum", x, "1m", "+10,00 % +200,00 €");
   x = await open([mv(30, "kauf", 2 * M, 1000)], step([1200, 50000], [30, 52000], [29, 60000]));
-  await is("Kauf am Starttag gehört zum Startwert", x, "1m", "+15,38 % ↗ 160,00 €");
+  await is("Kauf am Starttag gehört zum Startwert", x, "1m", "+15,38 % +160,00 €");
   /* App seit gestern offen, heute gekauft */
   x = await open([mv(100, "kauf", M, 1000)], step([1200, 100000], [0, 115000]), -16 * 36e5);
   x.q.NOW += 16 * 36e5;
   await x.q.__t.refreshSpot(); await sleep(200);
   x.q.__t.upsertMov(mv(0, "kauf", M, 1100)); x.q.__t.refreshAfterDataChange();
-  for (const r of ["1t", "1w", "1m", "max"]) await is("Tageswechsel ohne Neustart", x, r, "+9,52 % ↗ 200,00 €");
+  for (const r of ["1t", "1w", "1m", "max"]) await is("Tageswechsel ohne Neustart", x, r, "+9,52 % +200,00 €");
+  /* Inflationsbereinigt, von Hand: Index bis 05/2026 = 100, ab 06/2026 = 110. Kauf 1.000 € vor 100 Tagen (Index 100), heute 1.500 € wert:
+     1.500 − 1.000 × 1,10 = 400 € auf 1.100 € = 36,36 %. Zeitraum 6M beginnt vor dem Kauf, rechnet also gleich */
+  const idx = { start: "2015-01", values: Array.from({ length: 144 }, (_, i) => (i < 137 ? 100 : 110)) };
+  x = await open([mv(100, "kauf", M, 1000)], step([1200, 100000], [50, 150000]), 0, idx);
+  await is("ohne Inflation", x, "max", "+50,00 % +500,00 €");
+  const sw = on => { const i = x.e("op-l").querySelector('[data-sw="infl"]'); i.checked = on; i.dispatchEvent(new x.q.Event("change", { bubbles: true })); };
+  sw(true);
+  for (const r of ["6m", "max"]) await is("inflationsbereinigt", x, r, "+36,36 % inflationsbereinigt +400,00 €");
+  check("Inflation: gleicher Wert wie die Kachel und die Karte", /G\/V inflationsbereinigt\+400,00 €/.test(x.e("tiles").textContent) && x.e("c-w").textContent === "+400,00 €", x.e("tiles").textContent);
+  check("Inflation: Gesamtwert und Investiert inkl. Inflation", /Gesamtwert1\.500,00 €Investiert inkl\. Inflation1\.100,00 €/.test(x.e("d-kv").textContent), x.e("d-kv").textContent);
+  check("Inflation: Kopf der Portfolio-Seite bleibt nominal", x.e("h2s").textContent === "+50,00 % +500,00 €", x.e("h2s").textContent);
+  /* 1M: Startwert 1.500 € am 18.06. (Index 110), seither keine Teuerung und kein Kursgewinn */
+  await is("inflationsbereinigt", x, "1m", "+0,00 % inflationsbereinigt +0,00 €");
+  check("Inflation: Schalter gespeichert", JSON.parse(x.q.localStorage.getItem("btc-dash-phone-v1")).infl === true);
+  sw(false);
+  await is("Inflation wieder aus", x, "max", "+50,00 % +500,00 €");
+  check("Farbe: Gewinn grün, innen und außen", /\bup\b/.test(x.e("d-n").className) && x.e("c-w").className === "up" && !!x.e("c-ws").querySelector(".up"));
+  x = await open([mv(100, "kauf", M, 1000)], step([1200, 100000], [50, 80000]));
+  await is("Verlust", x, "max", "−20,00 % −200,00 €");
+  check("Farbe: Verlust rot, innen und außen", /\bdown\b/.test(x.e("d-n").className) && x.e("c-w").className === "down" && !!x.e("c-ws").querySelector(".down"));
+  check("Nulllinie nur bei „Alle“", !!x.e("big").querySelector(".ref") && (await x.val("1m"), !x.e("big").querySelector(".ref")));
+  x.e("t-hide").onchange();
+  check("Verdeckt: keine Farbe und kein Betrag in der großen Zahl", x.e("d-n").className === "num" && !!x.e("d-n").querySelector(".cy") && x.e("d-p").textContent === "" && x.e("c-w").className === "");
   /* Investiert-Linie exakt: 1.000 € vor 100 Tagen, 9.000 € vor 10 Tagen, dazwischen immer im Plus: kein Rot */
   x = await open([mv(100, "kauf", M, 1000), mv(10, "kauf", Math.round(9000 / 1.1 * 1000), 9000)], step([1200, 100000], [99, 110000], [5, 112000]));
   await x.val("max");
-  check("Investiert-Linie: Farbe folgt dem echten Gewinn", !!x.e("big").querySelector(".ref") && !/<stop[^>]*offset[^>]*#ff4a2e/.test(x.e("big").querySelector("#gbigs").outerHTML));
+  check("Nulllinie: Farbe folgt dem echten Gewinn", !!x.e("big").querySelector(".ref") && !/<stop[^>]*offset[^>]*#ff4a2e/.test(x.e("big").querySelector("#gbigs").outerHTML));
 }
 
 /* ── Desktop-Ansicht pausiert ── */

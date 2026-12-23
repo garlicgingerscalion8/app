@@ -16,7 +16,7 @@
 <!-- Sicherheit: Skripte nur von dieser Seite; Daten dürfen nur zu Coinbase (Kurse) und GitHub (verschlüsselter Sync) gehen.
      Inline-Skripte laufen nur, wenn ihre Prüfsumme (sha256) hier steht; eingeschleuster Code wird nicht ausgeführt.
      Nach JEDER Änderung an den Skripten „node scripts/csp.mjs“ ausführen, sonst startet die App nicht. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-pENu6dnlxDJi5hJGnnh2YM335F2drbWyrRKvNLgW2nQ=' 'sha256-Dz2vWtSCcpCLUGepciQx63kLbvSUmSkQGCVx7y5Vzsw='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://api.exchange.coinbase.com https://api.coinbase.com https://api.github.com https://gist.githubusercontent.com; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-pENu6dnlxDJi5hJGnnh2YM335F2drbWyrRKvNLgW2nQ=' 'sha256-G6j9rB5q0OoP2PThxTlCnyMGhB2dg13jLgKajYHYlkY='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://api.exchange.coinbase.com https://api.coinbase.com https://api.github.com https://gist.githubusercontent.com; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <!-- Chart.js 4.5.0 (MIT) liegt im Repository statt auf einem fremden Server -->
 <script src="chart.umd.js"></script>
@@ -406,7 +406,7 @@ h1.sec{font-size:26px;font-weight:500;text-align:center;letter-spacing:-.015em;p
 /* Umschalter unten */
 #tabs{position:fixed;z-index:6;left:50%;bottom:calc(max(18px,var(--bot) - 6px) - var(--vfix,0px));padding:4px;border-radius:34px;transform:translateX(-50%) scale(calc(1 + var(--p,0)*.035));background:rgba(50,50,53,calc(.72 - var(--p,0)*.1));border:.5px solid rgba(255,255,255,.16);box-shadow:inset 0 1px 0 rgba(255,255,255,.12),inset 0 -1px 0 rgba(255,255,255,.07);-webkit-backdrop-filter:blur(22px) saturate(160%);backdrop-filter:blur(22px) saturate(160%);touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 .lab{display:flex}
-.lab>*{width:92px;height:54px;display:grid;place-content:center;justify-items:center;font-size:11px;font-weight:700;line-height:1.35;gap:1px;border-radius:28px}
+.lab>*{width:92px;height:54px;display:grid;place-content:center;justify-items:center;font-size:11px;font-weight:400;line-height:1.35;gap:1px;border-radius:28px}
 .lab b{font-size:20px;line-height:1.15;font-weight:700}
 .lab b svg{display:block;width:21px;height:23px;fill:none;stroke:currentColor;stroke-width:3.4;stroke-linecap:round;stroke-linejoin:round}
 /* Glaslinse: in Ruhe unsichtbar auf der aktiven Taste; beim Drücken wird sie größer, klar und vergrößert, was unter ihr liegt */
@@ -430,6 +430,7 @@ h1.sec{font-size:26px;font-weight:500;text-align:center;letter-spacing:-.015em;p
 /* Diagramm-Details passen ohne Scrollen auf den Bildschirm; das Diagramm füllt den freien Platz */
 #detail{overflow:hidden}#detail .wrap{height:100%;display:flex;flex-direction:column;padding-bottom:calc(max(20px,var(--bot)) + var(--vfix,0px))}
 #detail #big{flex:1 1 0;height:0;min-height:120px}
+#detail[data-k=wert] .kv{min-height:54px}
 /* Hauptseiten und Diagramm-Details scrollen nicht: Wischen bewegt weder die Seite noch das (bewusst etwas höhere) Dokument dahinter,
    sonst erscheint rechts der Scrollbalken. Bewegungen und Profil bleiben scrollbar. */
 .fix #home,#detail{touch-action:none}
@@ -2237,7 +2238,9 @@ const cent=x=>Math.round(x*100)/100;
    Gebühren zählen 0 und mindern so den Gewinn */
 const flow=m=>m.eur||(/transfer|geschenk/.test(m.typ)?m.sats/1e8*closeAtDate(m.d):0);
 /* Basis der Prozente: Startwert plus höchster Kapitaleinsatz (Stand je Tagesende) nach from bis einschließlich to. Ohne Verkäufe und Ausgänge ist das Startwert plus Einzahlungen */
-const base=(v0,from,to)=>{let n=0,h=0,d;for(const m of mine()){const t=ts(m.d);if(t<=from||t>to)continue;if(m.d!==d)h=Math.max(h,n);d=m.d;n+=m.f}return v0+Math.max(h,n)};
+const base=(v0,from,to)=>v0+net(from,to).h;
+/* Eingesetztes Kapital nach from bis einschließlich to: n Summe, h höchster Stand je Tagesende. real: jede Bewegung mit der Teuerung bis to hochgerechnet */
+const net=(from,to,real)=>{const k=real&&vpiAt(to);let n=0,h=0,d;for(const m of mine()){const t=ts(m.d);if(t<=from||t>to)continue;if(m.d!==d)h=Math.max(h,n);d=m.d;n+=real?m.f*k/vpi(m.d):m.f}return{n,h:Math.max(h,n)}};
 /* Verbraucherpreisindex für Deutschland (Destatis, 2020 = 100). Aktuelle Monatswerte ab 1991 liefert vpi.json im Repository:
    eine GitHub Action holt sie täglich über die Bundesbank und speichert sie nur bei neuen Werten. Die App lädt die Datei bei jedem Start,
    merkt sie sich für offline; nur ohne beides gilt der hier hinterlegte Stand (bis 11/2026, vor 2020 Jahresdurchschnitte). */
@@ -2252,6 +2255,7 @@ try{vpiUse(JSON.parse(localStorage.getItem(LS_VPI)))}catch(_){}
 fetch("vpi.json",{cache:"no-cache"}).then(r=>r.ok?r.json():null).then(o=>{if(vpiUse(o)){try{localStorage.setItem(LS_VPI,JSON.stringify(VPI))}catch(_){}if(ready&&isPhone())home()}}).catch(()=>{});
 /* Index im Monat des Datums; vor Beginn der Reihe der erste, nach ihrem Ende der letzte Wert */
 const vpi=d=>{const i=(+d.slice(0,4)-+VPI.start.slice(0,4))*12+(+d.slice(5,7))-(+VPI.start.slice(5,7));return VPI.values[Math.max(0,Math.min(VPI.values.length-1,i))]};
+const vpiAt=t=>vpi(iso(Math.min(t,now())));
 /* Investiert in heutiger Kaufkraft: jede Einzahlung (ebenso Erlöse, Transfers und Geschenke) mit der Teuerung seit ihrem Monat hochgerechnet */
 const realInv=()=>mine().reduce((a,m)=>a+m.f*VPI.values.at(-1)/vpi(m.d),0);
 /* Persönliches Allzeithoch des Portfoliowerts */
@@ -2273,22 +2277,25 @@ async function ensure(r){
 }
 /* Anzeige-Einstellungen bleiben auf dem Gerät gespeichert */
 const LS_PHONE="btc-dash-phone-v1";let cfg={};try{cfg=JSON.parse(localStorage.getItem(LS_PHONE))||{}}catch(_){}
-const keep=()=>{Object.assign(cfg,{hide,avg:avgOn,inv:invOn,rg});try{localStorage.setItem(LS_PHONE,JSON.stringify(cfg))}catch(_){}};
+const keep=()=>{Object.assign(cfg,{hide,avg:avgOn,infl,rg});delete cfg.inv;try{localStorage.setItem(LS_PHONE,JSON.stringify(cfg))}catch(_){}};
 
 /* Breite des Namensfelds folgt dem Text, damit der Stift direkt daneben steht */
 let cx;
 const nameW=()=>{const n=$("me-n");cx=cx||document.createElement("canvas").getContext("2d");if(!cx)return;cx.font="500 28px "+getComputedStyle(n).fontFamily;n.style.width=Math.max(40,cx.measureText(n.value).width+8)+"px"};
 /* Zustand */
 let shake=false;const hint=()=>shake?"Schütteln, um anzuzeigen":"Zum Anzeigen tippen";
-let who="–",hide=!!cfg.hide,tab="eur",cur="preis",avgOn=cfg.avg??showBuys,invOn=cfg.inv??true,scrub=false;
+let who="–",hide=!!cfg.hide,tab="eur",cur="preis",avgOn=cfg.avg??showBuys,infl=!!cfg.infl,scrub=false;
 const R={"1t":["1T","Letzte 24 Stunden"],"1w":["1W","Letzte 7 Tage"],"1m":["1M","Letzte 30 Tage",30],"6m":["6M","Letzte 6 Monate",183],"1j":["1J","Letztes Jahr",365],max:["Alle","Gesamter Zeitraum"]};
 const rg={preis:"1m",wert:"max",stack:"max"};for(const k in rg)if(Object.keys(R).includes(cfg.rg?.[k]))rg[k]=cfg.rg[k];
 /* Stand bis t: s Sats, e Investiert in Euro, k gekaufte Sats, f eingesetztes Kapital (Investiert plus Transfers und Geschenke) */
 const cum=t=>{let s=0,e=0,k=0,f=0;for(const m of mine())if(ts(m.d)<=t){s+=m.sats;e+=m.eur;f+=m.f;if(m.typ==="kauf")k+=m.sats}return{s,e,k,f}};
+const pm=x=>(x>=0?"+":"−")+E(Math.abs(x));
 /* Rendite des Portfolios: grün im Plus, rot im Minus */
 const gc=g=>g>=0?"up":"down";
-/* Investiert-Linie der Wertentwicklung nur im Zeitraum „Alle“ */
-const invAll=()=>invOn&&rg.wert==="max";
+/* Nulllinie der Wertentwicklung nur im Zeitraum „Alle“: Kurve grün darüber, rot darunter */
+const zeroAll=()=>rg.wert==="max";
+/* Zusatz neben den Prozenten der Wertentwicklung */
+const inflTag=()=>infl?' <span class="mut">inflationsbereinigt</span>':"";
 /* Ø Kaufkurs im Kurs-Diagramm ebenso nur bei „Alle“: Kurs grün darüber, rot darunter */
 const avgAll=()=>avgOn&&rg.preis==="max";
 /* Verdeckte Beträge: Geheimzeichen statt Zahlen. Beim Verdecken erscheinen sie nacheinander, wechseln alle 50 ms und
@@ -2321,7 +2328,7 @@ function series(kind){
   let z=r==="max";if(kind==="wert"&&!z&&mine()[0]){const f=ts(mine()[0].d)-DAY/2,n=c.filter(x=>x.t>=f);if(n.length<c.length&&n.length>1){c=n;z=true}}
   const st=Math.ceil(c.length/210),jump=kind==="stack"&&r==="max";c=c.filter((x,i)=>i%st===0||i===c.length-1||jump&&i===1);
   /* Der letzte Punkt ist „jetzt“ und enthält immer alle Bewegungen, auch wenn das Datum hier schon einen Tag weiter ist als der Kurstag (UTC) */
-  const o=c.map((x,i)=>{const to=i===c.length-1?Infinity:x.t,k=cum(to);return{t:x.t,to,c:x.c,f:k.f,s:k.s,v:kind==="preis"?x.c:kind==="wert"?k.s/1e8*x.c:k.s,avg:k.s>0?k.e/k.s*1e8:null}});
+  const o=c.map((x,i)=>{const to=i===c.length-1?Infinity:x.t,k=cum(to);return{t:x.t,to,c:x.c,s:k.s,v:kind==="preis"?x.c:kind==="wert"?k.s/1e8*x.c:k.s,avg:k.s>0?k.e/k.s*1e8:null}});
   /* Ø Kaufkurs: zwischen den Käufen gleichmäßig verlaufend, danach weich gezogen; Anfang und Ende bleiben exakt */
   if(kind==="preis"){
     const r=o.map(x=>x.avg),q=r.slice();let a=0;
@@ -2330,15 +2337,18 @@ function series(kind){
     for(let k=0;k<3;k++)y=y.map((v,i)=>{if(v==null)return v;const m=Math.min(w,i,n-1-i);let t=0,c=0;for(let j=i-m;j<=i+m;j++)if(y[j]!=null){t+=y[j];c++}return t/c});
     o.forEach((x,i)=>x.avgL=y[i]);
   }
-  /* Vergleichslinie des Portfoliowerts: „Alle“ = eingesetztes Kapital, sonst Startwert plus Einzahlungen seither. Exakt, nicht geglättet:
-     Sie springt am Kauftag wie der Wert selbst, daher passen Abstand, Farbe und angezeigter Gewinn an jeder Stelle zusammen */
-  o.z=z;if(kind==="wert")for(const x of o)x.ref=z?x.f:o[0].v+x.f-o[0].f;
+  /* Wertentwicklung: v ist der Gewinn seit Beginn (Wert − Startwert − eingesetztes Kapital), die Bezugslinie also immer 0.
+     Inflationsbereinigt werden Startwert und jede Bewegung mit der Teuerung bis zum jeweiligen Punkt hochgerechnet */
+  if(kind==="wert"){
+    o.from=z?-Infinity:o[0].to;const w0=z?0:o[0].v,p0=vpiAt(o[0].to);o.v0=t=>infl?w0*vpiAt(t)/p0:w0;
+    for(const x of o){x.v=cent(x.v-o.v0(x.to)-net(o.from,x.to,infl).n);x.ref=0}
+  }
   return o;
 }
-/* Veränderung im Zeitraum; beim Portfoliowert ohne Einzahlungen gerechnet */
+/* Veränderung im Zeitraum; die Wertentwicklung enthält schon den Gewinn ohne Einzahlungen */
 function delta(kind,p,i=p.length-1){
-  const a=p[0],b=p[i],z=p.z;
-  if(kind==="wert"){const v0=z?0:a.v,g=cent(b.v-v0-(b.f-(z?0:a.f))),q=base(v0,z?-Infinity:a.to,b.to);return{g,q:q>0?g/q*100:0}}
+  const a=p[0],b=p[i];
+  if(kind==="wert"){const g=b.v,q=p.v0(b.to)+net(p.from,b.to,infl).h;return{g,q:q>0?g/q*100:0}}
   return{g:b.v-a.v,q:a.v>0?(b.v/a.v-1)*100:0};
 }
 const col=(k,g)=>k==="stack"?"#f7931a":g>=0?"#1fbf4b":"#ff4a2e";
@@ -2387,13 +2397,13 @@ function home(){
   const c=cum(Infinity),v=c.s/1e8*LIVE,g=cent(v-c.f),gq=base(0,-Infinity,Infinity);
   $("h1s").textContent=hide?hint():E(v);fit($("h1n"),B(c.s),hide);
   $("h2s").innerHTML=hide?hint():`<span class="${gc(g)}">${P(gq>0?g/gq*100:0)} ${g>=0?"+":"−"}${E(Math.abs(g))}</span>`;fit($("h2n"),E(v),hide);
-  for(const k of["preis","stack","wert"]){const p=series(k),d=delta(k,p);draw($("m-"+k),k,p,col(k,d.g),k==="wert"&&invAll()?{ref:x=>x.ref,sign:1}:{});
-    if(k==="preis"){setT($("c-p"),E(LIVE));$("c-ps").textContent=lastMarket.liveOk?P(d.q):"Kurs vom "+fmtDate(daily.at(-1).t)+" (offline)"}
+  for(const k of["preis","stack","wert"]){const p=series(k),d=delta(k,p);draw($("m-"+k),k,p,col(k,d.g),k==="wert"&&zeroAll()?{ref:x=>x.ref,sign:1}:{});
+    if(k==="preis"){setT($("c-p"),E(LIVE));$("c-ps").textContent=lastMarket.liveOk?P(d.q):"Kurs vom "+fmtDate(daily.at(-1).t)+" (offline)";$("c-ps").className=lastMarket.liveOk?gc(d.q):""}
     if(k==="stack")put1($("c-s"),B(c.s))
-    if(k==="wert"){put1($("c-w"),(d.g>=0?"+":"−")+E(Math.abs(d.g)));$("c-w").className="";$("c-ws").textContent=P(d.q)}}
+    if(k==="wert"){put1($("c-w"),pm(d.g));$("c-w").className=hide?"":gc(d.g);$("c-ws").innerHTML=`<span class="${gc(d.g)}">${P(d.q)}</span>`+inflTag()}}
   const w=c.s/1e6;const full=w>=100&&!hide;$("w-l").hidden=full;$("w-o").hidden=!full;if(full&&!$("w-o").firstChild){$("w-o").innerHTML=GLOW("WHOLECOINER");$("w-o").onanimationend=e=>{if(e.animationName==="spread")$("w-o").classList.add("done")};$("w-o").onclick=e=>{e.stopPropagation();const o=$("w-o");if(o.classList.contains("done")){o.classList.remove("done");void o.offsetWidth}}}
   put1($("w-a"),N(w,1)+" % Wholecoiner");$("w-b").textContent=hide?"":"Noch "+S(1e8-c.s);$("w-p").style.width=Math.min(100,hide?0:w)+"%";
-  const r=v-realInv(),pm=x=>(x>=0?"+":"−")+E(Math.abs(x));
+  const r=v-realInv();
   const tl=[["sum","Investiert",E(c.e)],["line","Gewinn/Verlust",pm(g),gc(g)],["avg","Ø Kaufkurs",c.s>0&&c.e>0?E(c.e/c.s*1e8):"–"],["real","G/V inflationsbereinigt",pm(r),gc(r)]];
   $("tiles").innerHTML=tl.map((x,i)=>`<div class="card tile"><small>${x[1]}</small><b class="${hide?"":x[3]||""}">${hide?code("t"+i):x[2]}</b></div>`).join("");
   $$("#phone .ava").forEach(a=>{a.textContent=who;if(a.closest(".me"))a.style.fontSize=who.length>8?"13px":""});if(document.activeElement!==$("me-n")){$("me-n").value=who;nameW()}favUi();$("f-pl").textContent=who;
@@ -2406,7 +2416,7 @@ const swRow=(id,t,u,on)=>`<label class="kv"><span>${t}<small>${u}</small></span>
 /* Detailansicht */
 /* Wechsel des Zeitraums: alte Kurve verformt sich in die neue */
 const K=140,ys=p=>{
-  const v=p.map(x=>x.v),f=p.map(x=>cur==="wert"&&invAll()?x.ref??null:cur==="preis"&&avgAll()?x.avgL??null:null),al=v.concat(f.filter(x=>x!=null)),lo=Math.min(...al),hi=Math.max(...al);
+  const v=p.map(x=>x.v),f=p.map(x=>cur==="wert"&&zeroAll()?x.ref??null:cur==="preis"&&avgAll()?x.avgL??null:null),al=v.concat(f.filter(x=>x!=null)),lo=Math.min(...al),hi=Math.max(...al);
   const at=(a,i)=>{const t=i/(K-1)*(a.length-1),n=Math.floor(t),m=Math.min(n+1,a.length-1);return hi>lo?(a[n]+(a[m]-a[n])*(t-n)-lo)/(hi-lo):.5};
   return Array.from({length:K},(_,i)=>({v:at(v,i),ref:f.some(x=>x==null)?null:at(f,i)}));
 };
@@ -2424,29 +2434,31 @@ const buysOf=p=>{const o=new Map();for(const m of mine())if(m.typ==="kauf"&&ts(m
 let pts=[];const TITLE={preis:"Bitcoin-Kurs",wert:"Wertentwicklung",stack:"Stack"};
 function detail(i=-1){
   cancelAnimationFrame(mo);morphing=false;if(!(i>=0))i=-1;
-  if(i<0){pts=series(cur);buys=cur==="preis"?buysOf(pts):new Map()}const j=i<0?pts.length-1:i,q=pts[j],d=delta(cur,pts,j),all=delta(cur,pts),f=cur==="stack"?B:E,priv=hide&&cur!=="preis";
+  if(i<0){pts=series(cur);buys=cur==="preis"?buysOf(pts):new Map()}const j=i<0?pts.length-1:i,q=pts[j],d=delta(cur,pts,j),all=delta(cur,pts),f=cur==="stack"?B:cur==="wert"?pm:E,priv=hide&&cur!=="preis";
   $("d-t").textContent=TITLE[cur];
   $("d-c").textContent=i<0?R[rg[cur]][1]:(/1[tw]/.test(rg[cur])&&iso(q.t)===iso(now())?"Heute, ":"")+new Date(q.t).toLocaleString("de-DE",/1[tw]/.test(rg[cur])&&iso(q.t)===iso(now())?{hour:"2-digit",minute:"2-digit"}:/1[tw]/.test(rg[cur])?{weekday:"short",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}:{day:"numeric",month:"long",year:"numeric"});
   {const b=i>=0&&cur==="preis"&&avgOn&&buys.get(i);if(b)$("d-c").textContent+=(b.n>1?" · "+b.n+" Käufe":" · Kauf")+(hide?"":" "+E(b.eur))}
   fit($("d-n"),f(q.v),priv);
   const sx=cur==="stack"&&rg.stack==="max";$("d-p").textContent=priv||sx||cur==="stack"&&!(pts[0].v>0)?"":P(d.q);$("d-d").textContent=priv||sx?"":(d.g>=0?"↗ ":"↘ ")+f(Math.abs(d.g));
+  /* Wertentwicklung: die große Zahl ist selbst der Gewinn, darunter stehen nur die Prozente */
+  $("d-n").className="num"+(cur==="wert"&&!priv?" "+gc(d.g):"");if(cur==="wert"){$("d-d").textContent="";if(!priv)$("d-p").innerHTML=P(d.q)+inflTag()}
   $("d-p").className=cur==="stack"?"":gc(d.g);$("d-d").className=cur==="stack"?"mut":gc(d.g);
-  draw($("big"),cur,pts,col(cur,all.g),{big:1,i,buys:cur==="preis"&&avgOn?buys:null,ref:cur==="preis"&&avgAll()?x=>x.avgL:cur==="wert"&&invAll()?x=>x.ref:null,sign:cur==="wert"&&invAll()||cur==="preis"&&avgAll()});
+  draw($("big"),cur,pts,col(cur,all.g),{big:1,i,buys:cur==="preis"&&avgOn?buys:null,ref:cur==="preis"&&avgAll()?x=>x.avgL:cur==="wert"&&zeroAll()?x=>x.ref:null,sign:cur==="wert"&&zeroAll()||cur==="preis"&&avgAll()});
   $("big").setAttribute("aria-label",TITLE[cur]+", "+R[rg[cur]][1]);
 }
 function kvs(){
   const c=cum(Infinity),v=c.s/1e8*LIVE,kv=(a,b)=>`<div class="kv"><span>${a}</span><b>${hide?code("k"+a,3):b}</b></div>`;
-  $("detail").dataset.k=cur;$("d-kv").hidden=cur==="stack";$("d-kv").innerHTML=cur==="preis"?kv("Insgesamt gekauft",S(c.k))+kv("Ø Kaufkurs",c.s>0?E(c.e/c.s*1e8):"–"):cur==="wert"?kv("Investiert",E(c.e))+(a=>kv("Allzeithoch · "+mmjj(a.ad),E(a.ath)))(athOf(v)):kv("Bestand",S(c.s))+kv("In Bitcoin","₿ "+N(c.s/1e8,8))+kv("Bis Wholecoiner",S(Math.max(0,1e8-c.s)));
+  $("detail").dataset.k=cur;$("d-kv").hidden=cur==="stack";$("d-kv").innerHTML=cur==="preis"?kv("Insgesamt gekauft",S(c.k))+kv("Ø Kaufkurs",c.s>0?E(c.e/c.s*1e8):"–"):cur==="wert"?kv("Gesamtwert",E(v))+(infl?kv("Investiert inkl. Inflation",E(mine().reduce((a,m)=>a+m.eur*vpiAt(now())/vpi(m.d),0))):kv("Investiert",E(c.e)))+(a=>kv("Allzeithoch · "+mmjj(a.ad),E(a.ath)))(athOf(v)):kv("Bestand",S(c.s))+kv("In Bitcoin","₿ "+N(c.s/1e8,8))+kv("Bis Wholecoiner",S(Math.max(0,1e8-c.s)));
 }
 function dkv(){
   kvs();
   $("d-o").style.visibility=cur==="stack"?"hidden":"";
-  $("op-l").innerHTML=cur==="preis"?swRow("avg","Käufe anzeigen","Balken am unteren Rand, höher bei größeren Beträgen. Im Zeitraum „Alle“ dazu der Ø Kaufkurs als Linie",avgOn):swRow("inv","Investiert-Linie anzeigen","Nur im Zeitraum „Alle“. Transfers und Geschenke zählen zum Tageskurs mit",invOn);
+  $("op-l").innerHTML=cur==="preis"?swRow("avg","Käufe anzeigen","Balken am unteren Rand, höher bei größeren Beträgen. Im Zeitraum „Alle“ dazu der Ø Kaufkurs als Linie",avgOn):swRow("infl","Inflationsbereinigt","Rechnet deine Einzahlungen in heutige Kaufkraft um (Preise in Deutschland)",infl);
   const rs=Object.keys(R).filter(r=>cur!=="stack"||!/1[t]/.test(r));$("seg").style.setProperty("--n",rs.length);$("seg").style.setProperty("--i",rs.indexOf(rg[cur]));
   $("seg").innerHTML=Object.keys(R).filter(r=>cur!=="stack"||!/1[t]/.test(r)).map(r=>`<button data-r="${r}" aria-pressed="${r===rg[cur]}" class="${r===rg[cur]?"on":""}">${R[r][0]}</button>`).join("");
 }
 $("seg").onclick=e=>{const b=e.target.closest("button");if(b){const a=ys(pts);rg[cur]=b.dataset.r;keep();dkv();detail();home();morph(a)}};
-$("op-l").onchange=e=>{e.target.dataset.sw==="avg"?avgOn=e.target.checked:invOn=e.target.checked;keep();detail();home()};
+$("op-l").onchange=e=>{e.target.dataset.sw==="avg"?avgOn=e.target.checked:infl=e.target.checked;keep();kvs();detail();home()};
 $("d-o").onclick=()=>sheet("opts");
 {const b=$("big");const mv=e=>{const r=b.getBoundingClientRect();let j=Math.max(0,Math.min(pts.length-1,Math.round((e.clientX-r.left)/r.width*(pts.length-1))));
   if(cur==="preis"&&avgOn){const px=r.width/(pts.length-1);let d=5;const c=j;for(const k of buys.keys())if(Math.abs(k-c)*px<d){d=Math.abs(k-c)*px;j=k}}
@@ -2594,6 +2606,7 @@ const HELP=[
 ["Benutzen",[
   ["Einen Kauf eintragen",stp([["Oben links auf + tippen","","plus"],["Datum und Euro-Betrag eingeben","Sats leer lassen, wenn du sie nicht kennst"],["„Speichern“ antippen","Hast du Sats leer gelassen, rechnet die App sie aus. Dann noch einmal „Speichern“ antippen","ok"]])+tx("Genauer wird es, wenn du die Sats aus der Abrechnung deiner Börse einträgst.")],
   ["Etwas ändern oder löschen",stp([["Oben rechts auf die Uhr tippen","Dort stehen alle Käufe und anderen Bewegungen","clock"],["Die Bewegung antippen",""],["Ändern und „Speichern“ antippen","Oder ganz unten „Bewegung löschen“"]])],
+  ["Gewinn mit und ohne Inflation",tx("Unter „Charts“ zeigt die Wertentwicklung, wie viel du im Plus oder Minus bist. Käufe selbst zählen nicht als Gewinn.")+stp([["„Charts“ und dann „Wertentwicklung“ öffnen",""],["Oben rechts auf die drei Punkte tippen","","dots"],["„Inflationsbereinigt“ einschalten","","ok"]])+tx("<b>Was heißt das?</b> Früher bekam man für 100 € mehr als heute. Eingeschaltet zählt erst als Gewinn, was über diese Teuerung hinausgeht.")],
   ["Beträge verstecken",tx("Die große Zahl antippen, dann verwandeln sich alle Beträge in Geheimzeichen. Noch einmal antippen zeigt sie wieder. Im Profil kannst du auch Schütteln einschalten.")]]],
 ["Daten sichern",[
   ["Backup sichern",stp([[ME,""],["„Backup sichern“ antippen",""],["„In Dateien sichern“ wählen","Dafür in der Liste nach unten wischen"],["„iCloud Drive“ wählen, dann „Sichern“","So ist die Datei auch da, wenn das Handy weg ist"]])+tx("<b>Hat es geklappt?</b> Im Profil steht dann „Letztes Backup“ mit dem heutigen Datum.")+tx("<b>Android:</b> Die Datei landet meist unter „Downloads“. Kopiere sie von dort in Google Drive.")+tx("<b>Wie oft?</b> Am besten nach jedem Kauf. Die App erinnert dich erst, wenn etwas zwei Wochen ungesichert ist. Schicke die Datei niemandem, sie ist nicht verschlüsselt.")],
@@ -2670,7 +2683,7 @@ if(isPhone()&&lastMarket&&!$("content").hidden&&!ready)Phone.update();
 /* Angezeigte Version (= Cache-Version in sw.js); zeigt, ob das Update angekommen ist */
 /* Alte Testwahl der Kopfleiste aus den Geräteeinstellungen entfernen */
 if("hdr"in cfg){delete cfg.hdr;try{localStorage.setItem(LS_PHONE,JSON.stringify(cfg))}catch(_){}}
-const VER="0.1.1 Beta";
+const VER="0.1.2 Beta";
 $("me-v").setAttribute("aria-label","Stack, Version "+VER);
 $("me-v").innerHTML='<span class="vw">'+[..."STACK"].map((c,i)=>`<b style="--i:${i}">${c}</b>`).join("")+'</span><span class="vl"></span><span class="vn">'+VER+"</span>";
 if("IntersectionObserver"in window)new IntersectionObserver(([e])=>$("me-v").classList.toggle("go",e.isIntersecting),{threshold:.6}).observe($("me-v"));
