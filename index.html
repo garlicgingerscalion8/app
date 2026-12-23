@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="de" class="fix">
+<html lang="de" class="fix" data-desktop="off">
 <head>
 <meta charset="utf-8">
 <meta name="robots" content="noindex, nofollow">
@@ -16,7 +16,7 @@
 <!-- Sicherheit: Skripte nur von dieser Seite; Daten dürfen nur zu Coinbase (Kurse) und GitHub (verschlüsselter Sync) gehen.
      Inline-Skripte laufen nur, wenn ihre Prüfsumme (sha256) hier steht; eingeschleuster Code wird nicht ausgeführt.
      Nach JEDER Änderung an den Skripten „node scripts/csp.mjs“ ausführen, sonst startet die App nicht. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-C+4BZZ/pL5XJLLSv5EORaSgRvbnRH+4m4ZzLktzUCKU=' 'sha256-LmWyFxX7w4jekl8sWhU1QFMOkW34g67gTUnmiS+nxhM='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://api.exchange.coinbase.com https://api.coinbase.com https://api.github.com https://gist.githubusercontent.com; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-pENu6dnlxDJi5hJGnnh2YM335F2drbWyrRKvNLgW2nQ=' 'sha256-Dz2vWtSCcpCLUGepciQx63kLbvSUmSkQGCVx7y5Vzsw='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://api.exchange.coinbase.com https://api.coinbase.com https://api.github.com https://gist.githubusercontent.com; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <!-- Chart.js 4.5.0 (MIT) liegt im Repository statt auf einem fremden Server -->
 <script src="chart.umd.js"></script>
@@ -517,6 +517,17 @@ h3{font-size:19px;font-weight:500;padding:30px 32px 12px}
 #alert-ok{background:#fff;color:#000;font-weight:600}#alert-ok.danger{background:#d92b1c;color:#fff}
 }
 </style>
+<!-- Desktop-Ansicht (ab 700 px) pausiert: data-desktop="off" am html-Element. Zum Einschalten nur dieses Attribut entfernen -->
+<style>
+#off{display:none}
+@media (min-width:700px){
+  html[data-desktop="off"]{background:#000}
+  html[data-desktop="off"] body>:not(#off):not(#turn){display:none!important}
+  html[data-desktop="off"] #off{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:8px;padding:24px;background:#000;color:#fff;text-align:center;
+    font:400 17px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",Roboto,Arial,sans-serif}
+  #off img{width:76px;height:76px;border-radius:18px;margin-bottom:14px}#off b{font-size:22px;font-weight:500}#off span{color:#a1a1a6;max-width:34ch}
+}
+</style>
 <!-- Querformat auf dem Handy gesperrt: iOS kann die Drehung einer Web-App nicht festhalten, daher deckt ein Hinweis alles ab -->
 <style>
 #turn{display:none}
@@ -530,6 +541,7 @@ h3{font-size:19px;font-weight:500;padding:30px 32px 12px}
 </head>
 <body>
 <div id="turn" role="alert"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/></svg>Bitte das iPhone hochkant halten</div>
+<div id="off"><img src="symbol-180.png" alt=""><b>Desktop-Ansicht pausiert</b><span>Stack läuft zurzeit nur auf dem Handy. Die Daten auf diesem Gerät bleiben erhalten.</span></div>
 <header id="topbar">
   <div class="avatar solid">
     <span id="person-avatar" aria-hidden="true">&ndash;</span>
@@ -780,6 +792,8 @@ const today = () => new Date().toISOString().slice(0, 10);
 /* iPhone-Ansicht aktiv? (eigenes Skript am Dateiende: window.Phone) */
 const phoneMq = matchMedia("(max-width: 699.98px)");
 const isPhone = () => phoneMq.matches;
+/* Desktop-Ansicht pausiert? Dann wird ab 700 px nichts gezeichnet und kein Live-Kurs abgerufen; Daten und Sync bleiben unberührt */
+const DESKTOP = document.documentElement.dataset.desktop !== "off";
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
 function toast(msg) {
@@ -1208,12 +1222,31 @@ function cumAt(ts) {
 function setLive(p) {
   const m = lastMarket, last = m.candles[m.candles.length - 1];
   m.live = p; m.fetchedAt = Date.now(); m.liveOk = true;
-  if (last && Date.now() - last.t < 2 * DAY) last.close = p;
+  const d0 = dayTs(today());
+  if (last && last.t >= d0) last.close = p; else m.candles.push({ t: d0, close: p }); /* neuer Tag: eigener Punkt, gestern bleibt unverändert */
+  if (dayLoaded < d0) reloadDays();
   if (isPhone()) { window.Phone?.tick(); return; }
+  if (!DESKTOP) return;
   renderKpis(m);
   /* Kopfzeile des Kurs-Diagramms zeigt den Live-Kurs – mitziehen, solange nicht gescrubbt wird */
   const sk = window.Chart && Chart.getChart("chartPreis")?.$scrub;
   if (sk && sk.i < 0) sk.show(-1);
+}
+
+/* Tagesschlüsse nachladen, wenn die App seit einem früheren Tag offen ist oder offline gestartet wurde */
+let dayLoaded = dayTs(today()), dayTry = 0;
+async function reloadDays() {
+  if (Date.now() - dayTry < 6e4) return;
+  dayTry = Date.now();
+  try {
+    const { hist, fresh } = await loadHistory(), d0 = dayTs(today());
+    if (!fresh) return;
+    const c = hist.map(h => ({ t: h[0] * 1000, close: h[1] })), last = c[c.length - 1];
+    if (last.t >= d0) last.close = lastMarket.live; else c.push({ t: d0, close: lastMarket.live });
+    lastMarket.candles = c;
+    dayLoaded = d0;
+    render(lastMarket);
+  } catch (e) {}
 }
 
 /* Sanft zählende Zahlen (Portfoliowert, G/V, Kurs) */
@@ -1799,6 +1832,7 @@ $("tx-body").addEventListener("click", e => {
 
 function render(market) {
   if (isPhone()) { window.Phone?.update(); return; }
+  if (!DESKTOP) return;
   renderKpis(market);
   renderCharts(market);
   renderTable();
@@ -2107,7 +2141,7 @@ function applyTheme(t) {
   document.documentElement.dataset.theme = t;
   $("theme-color").content = t === "dark" ? "#000000" : "#F2F2F7";
   $("theme-toggle").setAttribute("aria-label", t === "dark" ? "Helles Design aktivieren" : "Dunkles Design aktivieren");
-  if (lastMarket && !isPhone()) renderCharts(lastMarket);
+  if (lastMarket && DESKTOP && !isPhone()) renderCharts(lastMarket);
 }
 /* Wechsel zwischen iPhone- und Desktop-Breite (z. B. beim Drehen) */
 phoneMq.addEventListener("change", () => { applyTheme(storedTheme() || sysTheme()); if (lastMarket) render(lastMarket); });
@@ -2129,12 +2163,13 @@ const refreshSpot = () => fetchSpot().then(setLive).catch(() => {});
     const { hist, fresh } = await loadHistory(t => { $("sk-note").textContent = t; });
     const candles = hist.map(h => ({ t: h[0] * 1000, close: h[1] }));
     lastMarket = { candles, live: candles[candles.length - 1].close, fetchedAt: Date.now(), liveOk: fresh };
+    if (!fresh) dayLoaded = 0;
     await refreshSpot();
     $("skeleton").hidden = true;
     $("content").hidden = false;
     render(lastMarket);
     /* Live-Ticker (~5 Sekunden) */
-    setInterval(() => { if (!document.hidden) refreshSpot(); }, 5000);
+    setInterval(() => { if (!document.hidden && (DESKTOP || isPhone())) refreshSpot(); }, 5000);
     if (!liveMovs().length && !(isPhone() && !syncCfg())) {
       setTimeout(() => toast(syncCfg()
         ? "Noch keine Daten – Sync läuft oder „+“ für die erste Bewegung"
@@ -2193,8 +2228,16 @@ function load(){
   MV=liveMovs().map(m=>({id:m.id,p:m.person,d:m.date,typ:typFromMov(m),sats:m.sats,eur:m.eur||0,who:m.who||"",note:m.label||""}));
   MINE=MV.filter(m=>m.p===who).sort((a,b)=>a.d<b.d?-1:a.d>b.d?1:0);
   daily=lastMarket.candles.map(c=>({t:c.t,c:c.close}));LIVE=lastMarket.live;
+  for(const m of MINE)m.f=flow(m);
 }
 const mine=()=>MINE;
+/* Auf Cent gerundet, damit Rechenreste (−0,0000001) nicht als Verlust in Rot erscheinen */
+const cent=x=>Math.round(x*100)/100;
+/* Eingesetztes Kapital je Bewegung (m.f): der Euro-Betrag; Transfers und Geschenke zum Tageskurs, damit sie weder Gewinn noch Verlust sind.
+   Gebühren zählen 0 und mindern so den Gewinn */
+const flow=m=>m.eur||(/transfer|geschenk/.test(m.typ)?m.sats/1e8*closeAtDate(m.d):0);
+/* Basis der Prozente: Startwert plus höchster Kapitaleinsatz (Stand je Tagesende) nach from bis einschließlich to. Ohne Verkäufe und Ausgänge ist das Startwert plus Einzahlungen */
+const base=(v0,from,to)=>{let n=0,h=0,d;for(const m of mine()){const t=ts(m.d);if(t<=from||t>to)continue;if(m.d!==d)h=Math.max(h,n);d=m.d;n+=m.f}return v0+Math.max(h,n)};
 /* Verbraucherpreisindex für Deutschland (Destatis, 2020 = 100). Aktuelle Monatswerte ab 1991 liefert vpi.json im Repository:
    eine GitHub Action holt sie täglich über die Bundesbank und speichert sie nur bei neuen Werten. Die App lädt die Datei bei jedem Start,
    merkt sie sich für offline; nur ohne beides gilt der hier hinterlegte Stand (bis 11/2026, vor 2020 Jahresdurchschnitte). */
@@ -2209,8 +2252,8 @@ try{vpiUse(JSON.parse(localStorage.getItem(LS_VPI)))}catch(_){}
 fetch("vpi.json",{cache:"no-cache"}).then(r=>r.ok?r.json():null).then(o=>{if(vpiUse(o)){try{localStorage.setItem(LS_VPI,JSON.stringify(VPI))}catch(_){}if(ready&&isPhone())home()}}).catch(()=>{});
 /* Index im Monat des Datums; vor Beginn der Reihe der erste, nach ihrem Ende der letzte Wert */
 const vpi=d=>{const i=(+d.slice(0,4)-+VPI.start.slice(0,4))*12+(+d.slice(5,7))-(+VPI.start.slice(5,7));return VPI.values[Math.max(0,Math.min(VPI.values.length-1,i))]};
-/* Investiert in heutiger Kaufkraft: jede Einzahlung (und jeder Erlös) mit der Teuerung seit ihrem Monat hochgerechnet */
-const realInv=()=>mine().reduce((a,m)=>a+m.eur*VPI.values.at(-1)/vpi(m.d),0);
+/* Investiert in heutiger Kaufkraft: jede Einzahlung (ebenso Erlöse, Transfers und Geschenke) mit der Teuerung seit ihrem Monat hochgerechnet */
+const realInv=()=>mine().reduce((a,m)=>a+m.f*VPI.values.at(-1)/vpi(m.d),0);
 /* Persönliches Allzeithoch des Portfoliowerts */
 const athOf=v=>{let ath=v,ad=now(),j=0,s=0;const ms=mine();for(const x of daily){while(j<ms.length&&ts(ms[j].d)<=x.t)s+=ms[j++].sats;if(s/1e8*x.c>ath){ath=s/1e8*x.c;ad=x.t}}return{ath,ad}};
 const mmjj=t=>new Date(t).toLocaleDateString("de-DE",{month:"2-digit",year:"2-digit"});
@@ -2240,7 +2283,8 @@ let shake=false;const hint=()=>shake?"Schütteln, um anzuzeigen":"Zum Anzeigen t
 let who="–",hide=!!cfg.hide,tab="eur",cur="preis",avgOn=cfg.avg??showBuys,invOn=cfg.inv??true,scrub=false;
 const R={"1t":["1T","Letzte 24 Stunden"],"1w":["1W","Letzte 7 Tage"],"1m":["1M","Letzte 30 Tage",30],"6m":["6M","Letzte 6 Monate",183],"1j":["1J","Letztes Jahr",365],max:["Alle","Gesamter Zeitraum"]};
 const rg={preis:"1m",wert:"max",stack:"max"};for(const k in rg)if(Object.keys(R).includes(cfg.rg?.[k]))rg[k]=cfg.rg[k];
-const cum=t=>{let s=0,e=0,k=0;for(const m of mine())if(ts(m.d)<=t){s+=m.sats;e+=m.eur;if(m.typ==="kauf")k+=m.sats}return{s,e,k}};
+/* Stand bis t: s Sats, e Investiert in Euro, k gekaufte Sats, f eingesetztes Kapital (Investiert plus Transfers und Geschenke) */
+const cum=t=>{let s=0,e=0,k=0,f=0;for(const m of mine())if(ts(m.d)<=t){s+=m.sats;e+=m.eur;f+=m.f;if(m.typ==="kauf")k+=m.sats}return{s,e,k,f}};
 /* Rendite des Portfolios: grün im Plus, rot im Minus */
 const gc=g=>g>=0?"up":"down";
 /* Investiert-Linie der Wertentwicklung nur im Zeitraum „Alle“ */
@@ -2271,28 +2315,30 @@ const put1=(el,t,h=hide)=>{if(h)el.innerHTML=code(el.id);else setT(el,t)};
 
 function series(kind){
   const r=rg[kind];let c=daily;if(GR[r]){ensure(r);const w=intra[r].rows;c=w?w.filter(x=>x.t<now()-6e4).concat({t:now(),c:LIVE}):daily.slice(r==="1t"?-2:-8)}
-  if(R[r][2])c=daily.slice(-R[r][2]-1);
+  if(R[r][2])c=daily.filter(x=>x.t>=daily.at(-1).t-R[r][2]*DAY);
   if(r==="max"&&kind!=="preis"){const f=ts(mine()[0]?.d??iso(now()));c=daily.filter(x=>x.t>=f-(kind==="stack"?DAY*1.5:DAY/2));if(c.length<2)c=daily.slice(-2)}
   /* Portfoliowert beginnt frühestens am ersten Kauf; liegt der im Zeitraum, zählt ab 0 */
   let z=r==="max";if(kind==="wert"&&!z&&mine()[0]){const f=ts(mine()[0].d)-DAY/2,n=c.filter(x=>x.t>=f);if(n.length<c.length&&n.length>1){c=n;z=true}}
   const st=Math.ceil(c.length/210),jump=kind==="stack"&&r==="max";c=c.filter((x,i)=>i%st===0||i===c.length-1||jump&&i===1);
-  const o=c.map(x=>{const k=cum(x.t);return{t:x.t,c:x.c,inv:k.e,s:k.s,v:kind==="preis"?x.c:kind==="wert"?k.s/1e8*x.c:k.s,avg:k.s>0?k.e/k.s*1e8:null}});
-  /* Bezugslinien: zwischen den Käufen gleichmäßig ansteigend, danach weich gezogen; Anfang und Ende bleiben exakt */
-  for(const f of["inv","avg"]){
-    const r=o.map(x=>x[f]),q=r.slice();let a=0;
+  /* Der letzte Punkt ist „jetzt“ und enthält immer alle Bewegungen, auch wenn das Datum hier schon einen Tag weiter ist als der Kurstag (UTC) */
+  const o=c.map((x,i)=>{const to=i===c.length-1?Infinity:x.t,k=cum(to);return{t:x.t,to,c:x.c,f:k.f,s:k.s,v:kind==="preis"?x.c:kind==="wert"?k.s/1e8*x.c:k.s,avg:k.s>0?k.e/k.s*1e8:null}});
+  /* Ø Kaufkurs: zwischen den Käufen gleichmäßig verlaufend, danach weich gezogen; Anfang und Ende bleiben exakt */
+  if(kind==="preis"){
+    const r=o.map(x=>x.avg),q=r.slice();let a=0;
     r.forEach((v,i)=>{if(v==null||r[a]==null){a=i;return}if(!i||v===r[i-1])return;for(let j=a+1;j<i;j++)q[j]=r[a]+(v-r[a])*(j-a)/(i-a);a=i});
     let y=q;const n=y.length,w=Math.round(n*.045);
     for(let k=0;k<3;k++)y=y.map((v,i)=>{if(v==null)return v;const m=Math.min(w,i,n-1-i);let t=0,c=0;for(let j=i-m;j<=i+m;j++)if(y[j]!=null){t+=y[j];c++}return t/c});
-    o.forEach((x,i)=>x[f+"L"]=y[i]);
+    o.forEach((x,i)=>x.avgL=y[i]);
   }
-  /* Vergleichslinie des Portfoliowerts: „Alle“ = Investiert, sonst Startwert plus Käufe seither */
-  o.z=z;if(kind==="wert")for(const x of o)x.ref=z?x.invL:o[0].v+x.invL-o[0].invL;
+  /* Vergleichslinie des Portfoliowerts: „Alle“ = eingesetztes Kapital, sonst Startwert plus Einzahlungen seither. Exakt, nicht geglättet:
+     Sie springt am Kauftag wie der Wert selbst, daher passen Abstand, Farbe und angezeigter Gewinn an jeder Stelle zusammen */
+  o.z=z;if(kind==="wert")for(const x of o)x.ref=z?x.f:o[0].v+x.f-o[0].f;
   return o;
 }
 /* Veränderung im Zeitraum; beim Portfoliowert ohne Einzahlungen gerechnet */
 function delta(kind,p,i=p.length-1){
   const a=p[0],b=p[i],z=p.z;
-  if(kind==="wert"){const v0=z?0:a.v,e0=z?0:a.inv,g=b.v-v0-(b.inv-e0),q=v0+Math.max(0,b.inv-e0);return{g,q:q>0?g/q*100:0}}
+  if(kind==="wert"){const v0=z?0:a.v,g=cent(b.v-v0-(b.f-(z?0:a.f))),q=base(v0,z?-Infinity:a.to,b.to);return{g,q:q>0?g/q*100:0}}
   return{g:b.v-a.v,q:a.v>0?(b.v/a.v-1)*100:0};
 }
 const col=(k,g)=>k==="stack"?"#f7931a":g>=0?"#1fbf4b":"#ff4a2e";
@@ -2304,13 +2350,15 @@ function draw(el,kind,p,color,o={}){
   let lo=Math.min(...vs),hi=Math.max(...vs);if(hi===lo){hi+=1;if(lo)lo-=1}
   const X=i=>i/(p.length-1)*w,Y=v=>(o.big?13:6)+(hi-v)/(hi-lo)*(h-(o.big?41:26));
   const path=f=>{let d="",prev;p.forEach((q,i)=>{const v=f(q);if(v==null){prev=null;return}const x=X(i),y=Y(v);d+=prev?`C${(prev[0]+x)/2} ${prev[1]} ${(prev[0]+x)/2} ${y} ${x} ${y}`:`M${x} ${y}`;prev=[x,y]});return d};
+  /* Stelle (0–1) zwischen zwei Punkten, an der die weich gezeichnete Kurve den Anteil f ihrer Höhe erreicht */
+  const at=f=>{const t=.5-Math.sin(Math.asin(1-2*f)/3);return 1.5*t*(1-t)+t*t*t};
   const L=path(q=>q.v),id="g"+el.id,s=o.i??-1,cx=s>=0?X(s):w;
   /* Rot/Grün nach Lage zur Vergleichslinie: harter Farbwechsel genau am Schnittpunkt, Fläche zwischen beiden Linien */
   const G="#1fbf4b",D="#ff4a2e";let pen=color,area=`<path d="${L}L${w} ${h}L0 ${h}Z" fill="url(#${id})"/>`,defs="";
   if(o.sign){
-    const rf=o.ref,df=p.map(q=>{const r=rf(q);return r==null?null:q.v-r}),c=x=>x==null?color:x>=0?G:D,st=[[0,c(df[0]||df[1])]];
+    const rf=o.ref,df=p.map(q=>{const r=rf(q);return r==null?null:cent(q.v-r)}),c=x=>x==null?color:x>=0?G:D,st=[[0,c(df[0]||df[1])]];
     /* Vor dem ersten Kauf (keine Bezugslinie) trägt die Linie ihre Grundfarbe */
-    for(let i=1;i<df.length;i++){const a=df[i-1],b=df[i],k=c(b);if(k===st.at(-1)[1])continue;st.push([Math.max(st.at(-1)[0],(i-1+(a!=null&&b!=null&&a!==b?a/(a-b):0))/(df.length-1)),k])}
+    for(let i=1;i<df.length;i++){const a=df[i-1],b=df[i],k=c(b);if(k===st.at(-1)[1])continue;st.push([Math.max(st.at(-1)[0],(i-1+(a!=null&&b!=null&&a!==b?at(a/(a-b)):0))/(df.length-1)),k])}
     const R0=path(rf),back=p.map((q,i)=>`L${X(i)} ${Y(rf(q)??q.v)}`).reverse().join(""),top=Math.min(...p.map(q=>Y(q.v))),bot=Math.max(...p.map(q=>Y(q.v)));
     defs=`<linearGradient id="${id}s" gradientUnits="userSpaceOnUse" x1="0" x2="${w}" y1="0" y2="0">${st.map(([f,k],i)=>`<stop offset="${f}" stop-color="${k}"/><stop offset="${st[i+1]?.[0]??1}" stop-color="${k}"/>`).join("")}</linearGradient>`
       +[["u",G,top,h*.94],["d",D,bot,0]].map(([n,k,a,b])=>`<linearGradient id="${id}${n}" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="${a}" y2="${b}"><stop stop-color="${k}" stop-opacity=".42"/><stop offset="1" stop-color="${k}" stop-opacity=".02"/></linearGradient><clipPath id="${id}${n}c"><path d="${R0}L${w} ${n==="u"?0:h}L0 ${n==="u"?0:h}Z"/></clipPath>`).join("");
@@ -2336,9 +2384,9 @@ const mvRow=(m,dt)=>{const e=m.eur!==0,sg=(m.sats>=0?"+":"−")+S(Math.abs(m.sat
 const folk=()=>{const l=personList();return l.length?l:cfg.me?[cfg.me]:[]};
 const people=()=>{const o=personOptions(folk(),who);$$(".psel").forEach(s=>{s.innerHTML=o||"<option>–</option>"})};
 function home(){
-  const c=cum(Infinity),v=c.s/1e8*LIVE,g=v-c.e;
+  const c=cum(Infinity),v=c.s/1e8*LIVE,g=cent(v-c.f),gq=base(0,-Infinity,Infinity);
   $("h1s").textContent=hide?hint():E(v);fit($("h1n"),B(c.s),hide);
-  $("h2s").innerHTML=hide?hint():`<span class="${gc(g)}">${P(c.e>0?g/c.e*100:0)} ${g>=0?"+":"−"}${E(Math.abs(g))}</span>`;fit($("h2n"),E(v),hide);
+  $("h2s").innerHTML=hide?hint():`<span class="${gc(g)}">${P(gq>0?g/gq*100:0)} ${g>=0?"+":"−"}${E(Math.abs(g))}</span>`;fit($("h2n"),E(v),hide);
   for(const k of["preis","stack","wert"]){const p=series(k),d=delta(k,p);draw($("m-"+k),k,p,col(k,d.g),k==="wert"&&invAll()?{ref:x=>x.ref,sign:1}:{});
     if(k==="preis"){setT($("c-p"),E(LIVE));$("c-ps").textContent=lastMarket.liveOk?P(d.q):"Kurs vom "+fmtDate(daily.at(-1).t)+" (offline)"}
     if(k==="stack")put1($("c-s"),B(c.s))
@@ -2393,7 +2441,7 @@ function kvs(){
 function dkv(){
   kvs();
   $("d-o").style.visibility=cur==="stack"?"hidden":"";
-  $("op-l").innerHTML=cur==="preis"?swRow("avg","Käufe anzeigen","Balken am unteren Rand, höher bei größeren Beträgen. Im Zeitraum „Alle“ dazu der Ø Kaufkurs als Linie",avgOn):swRow("inv","Investiert-Linie anzeigen","Nur im Zeitraum „Alle“",invOn);
+  $("op-l").innerHTML=cur==="preis"?swRow("avg","Käufe anzeigen","Balken am unteren Rand, höher bei größeren Beträgen. Im Zeitraum „Alle“ dazu der Ø Kaufkurs als Linie",avgOn):swRow("inv","Investiert-Linie anzeigen","Nur im Zeitraum „Alle“. Transfers und Geschenke zählen zum Tageskurs mit",invOn);
   const rs=Object.keys(R).filter(r=>cur!=="stack"||!/1[t]/.test(r));$("seg").style.setProperty("--n",rs.length);$("seg").style.setProperty("--i",rs.indexOf(rg[cur]));
   $("seg").innerHTML=Object.keys(R).filter(r=>cur!=="stack"||!/1[t]/.test(r)).map(r=>`<button data-r="${r}" aria-pressed="${r===rg[cur]}" class="${r===rg[cur]?"on":""}">${R[r][0]}</button>`).join("");
 }
@@ -2612,7 +2660,7 @@ window.Phone={
     if(await ask({title:"Token abgelaufen",text:"Neue Bewegungen werden nicht mehr bei GitHub gesichert. Auf diesem Handy ist alles da.",ok:"Erneuern"}))ACT.tok()},
 
   update(){load();ready=true;$("phone").hidden=false;people();filters();all()},
-  tick(){if(!ready)return;LIVE=lastMarket.live;const c=lastMarket.candles.at(-1);daily.at(-1).c=c.close;live=true;draws();if(inDetail()&&!scrub)kvs();live=false},
+  tick(){if(!ready)return;load();live=true;draws();if(inDetail()&&!scrub)kvs();live=false},
   sync(){const t=$("sync-text").textContent,on=!!syncCfg();for(const a of["sync","copy","cut"])document.querySelector(`#me-l [data-act="${a}"]`).hidden=!on;const bad=!!syncCfg()?.bad;$("me-w").hidden=!bad;$("me-sync").textContent=bad?"Token abgelaufen":syncCfg()?t:"Nicht verbunden";$("me-sync").style.color=bad?"var(--down)":"";$("o-me").classList.toggle("err",/err/.test($("sync-dot").className))}
 };
 {const st=[cfg.fav,cfg.person].find(p=>p&&personList().includes(p));if(isPhone()&&st){person=st;renderPersonSelect();rebuildAll()}}
@@ -2622,7 +2670,7 @@ if(isPhone()&&lastMarket&&!$("content").hidden&&!ready)Phone.update();
 /* Angezeigte Version (= Cache-Version in sw.js); zeigt, ob das Update angekommen ist */
 /* Alte Testwahl der Kopfleiste aus den Geräteeinstellungen entfernen */
 if("hdr"in cfg){delete cfg.hdr;try{localStorage.setItem(LS_PHONE,JSON.stringify(cfg))}catch(_){}}
-const VER="0.1.0 Beta";
+const VER="0.1.1 Beta";
 $("me-v").setAttribute("aria-label","Stack, Version "+VER);
 $("me-v").innerHTML='<span class="vw">'+[..."STACK"].map((c,i)=>`<b style="--i:${i}">${c}</b>`).join("")+'</span><span class="vl"></span><span class="vn">'+VER+"</span>";
 if("IntersectionObserver"in window)new IntersectionObserver(([e])=>$("me-v").classList.toggle("go",e.isIntersecting),{threshold:.6}).observe($("me-v"));

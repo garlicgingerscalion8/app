@@ -11,7 +11,8 @@ const { JSDOM } = require("jsdom");
 const fs = require("fs");
 
 const html = fs.readFileSync(process.argv[2] || "index.html", "utf8");
-const dom = new JSDOM(html.replace(/<script src=[^>]+><\/script>/g, ""), {
+/* Die Desktop-Ansicht ist pausiert (data-desktop="off"); hier wird sie eingeschaltet geprüft, damit sie jederzeit zurückkommen kann */
+const dom = new JSDOM(html.replace(/<script src=[^>]+><\/script>/g, "").replace(' data-desktop="off"', ""), {
   runScripts: "outside-only", url: "https://example.test/"
 });
 const w = dom.window;
@@ -26,7 +27,7 @@ w.cancelAnimationFrame = id => clearTimeout(id);
 const today = Date.UTC(2026, 6, 18) / 1000;
 const candles = [];
 for (let i = 1150; i >= 0; i--) {
-  candles.push([today - i * 86400, 0, 0, 0, 30000 + 60000 * Math.abs(Math.sin(i / 90)), 0]);
+  candles.push([today - i * 86400, 0, 0, 0, 30000 + 60000 * Math.abs(Math.sin((i + 130) / 90)), 0]);
 }
 w.fetch = async url => ({
   ok: true, status: 200,
@@ -74,7 +75,10 @@ const movs = [
 ];
 w.localStorage.setItem("btc-dash-store-v3", JSON.stringify({ schema: 3, updatedAt: 1, movements: movs }));
 
-const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]);
+/* Feste Uhr: mittags am letzten Tag der Testkurse, sonst gälten sie als veraltet. window.NOW verschiebt die Zeit (Tageswechsel) */
+const CLOCK = "window.NOW=" + (today * 1000 + 432e5) + ";{const D=Date,o=D.now();Date=class extends D{constructor(...a){a.length?super(...a):super(Date.now())}static now(){return window.NOW+D.now()-o}}}";
+const code = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]);
+const scripts = [CLOCK].concat(code);
 w.eval(scripts.map(s => s.replace(/"use strict";/, "")).join("\n;\n"));
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -216,6 +220,83 @@ async function tokenTest() {
   check("Token erneuert: Hinweis weg, Stand hochgeladen", e("me-w").hidden && !("bad" in cfg()) && cfg().token === "neu" && pushed === 1, e("s-msg").textContent);
 }
 
+/* ── Wertentwicklung: von Hand nachgerechnete Beispiele (erfundene Zahlen). Tage zählen rückwärts, 0 = heute ── */
+async function mathTest() {
+  const D = 864e5, T0 = today * 1000, day = n => new Date(T0 - n * D).toISOString().slice(0, 10), M = 1e6; /* M Sats = 0,01 BTC */
+  let n = 0;
+  const mv = (ago, typ, sats, eur = 0) => ({ id: "h" + n++, person: "AB", date: day(ago), typ, sats, eur, mod: 1, del: 0 });
+  const step = (...l) => ago => { let r = l[0][1]; for (const [x, y] of l) if (ago <= x) r = y; return r; };
+  const open = async (ms, price, shift = 0) => {
+    const d = new JSDOM(html.replace(/<script src=[^>]+><\/script>/g, ""), { runScripts: "outside-only", url: "https://math.test/" }), q = d.window;
+    q.matchMedia = m => ({ matches: /max-width: 699/.test(m) || /reduced-motion/.test(m), addEventListener() {} });
+    q.requestAnimationFrame = cb => setTimeout(() => cb(q.performance.now()), 0);
+    q.cancelAnimationFrame = id => clearTimeout(id);
+    q.HTMLCanvasElement.prototype.getContext = () => null;
+    q.scrollTo = () => {}; q.Chart = ChartStub;
+    const ago = t => Math.floor((T0 - Math.floor(t / D) * D) / D);
+    q.fetch = async url => ({ ok: true, status: 200, json: async () => {
+      const u = new URL(url, "https://math.test/");
+      if (/vpi/.test(u.pathname)) return null;
+      if (!/candles/.test(u.pathname)) return { price: String(price(ago(q.NOW))) };
+      const g = +u.searchParams.get("granularity") * 1000, a = Date.parse(u.searchParams.get("start")), e = Math.min(q.NOW, Date.parse(u.searchParams.get("end"))), o = [];
+      for (let t = Math.max(Math.ceil(a / g) * g, T0 - 1200 * D); t <= e; t += g) o.push([t / 1000, 0, 0, 0, price(ago(t))]);
+      return o;
+    } });
+    q.localStorage.setItem("btc-dash-store-v3", JSON.stringify({ schema: 3, updatedAt: 1, movements: ms }));
+    q.eval(scripts.map(s => s.replace(/"use strict";/, "")).join("\n;\n").replace(/window\.NOW=(\d+)/, (_, x) => "window.NOW=" + (+x + shift)) +
+      "\n;window.__t = { upsertMov, refreshAfterDataChange, refreshSpot };");
+    await sleep(300);
+    const e = id => q.document.getElementById(id), tap = x => x.dispatchEvent(new q.Event("click", { bubbles: true }));
+    tap(q.document.querySelector('[data-open="wert"]'));
+    const val = async r => { tap(e("seg").querySelector('[data-r="' + r + '"]')); await sleep(20); tap(e("seg").querySelector('[data-r="' + r + '"]')); return e("d-p").textContent + " " + e("d-d").textContent; };
+    return { q, e, val };
+  };
+  const is = async (name, x, r, want) => { const got = await x.val(r); check("Rechnung " + name + " (" + r + ")", got === want, got); };
+  let x = await open([mv(400, "kauf", 2 * M, 1000)], step([1200, 50000], [200, 60000], [90, 70000], [20, 75000], [4, 80000], [0, 82000]));
+  for (const [r, want] of [["1t", "+2,50 % ↗ 40,00 €"], ["1w", "+9,33 % ↗ 140,00 €"], ["1m", "+17,14 % ↗ 240,00 €"], ["6m", "+36,67 % ↗ 440,00 €"], ["1j", "+64,00 % ↗ 640,00 €"], ["max", "+64,00 % ↗ 640,00 €"]]) await is("ein Kauf", x, r, want);
+  x = await open([mv(100, "kauf", 3 * M, 3000), mv(3, "transfer", -M)], step([1200, 100000]));
+  for (const r of ["1w", "1m", "max"]) await is("Transfer Ausgang ist kein Verlust", x, r, "+0,00 % ↗ 0,00 €");
+  check("Rechnung Kopfzeile wie Diagramm", x.e("h2s").textContent === "+0,00 % +0,00 €", x.e("h2s").textContent);
+  x = await open([mv(100, "kauf", 3 * M, 3000), mv(10, "transfer", M)], step([1200, 100000]));
+  await is("Transfer Eingang ist kein Gewinn", x, "1m", "+0,00 % ↗ 0,00 €");
+  x = await open([mv(100, "kauf", 3 * M, 3000), mv(10, "geschenk", M)], step([1200, 100000], [5, 110000]));
+  for (const r of ["1m", "max"]) await is("Geschenk zählt erst ab dem Tageskurs", x, r, "+10,00 % ↗ 400,00 €");
+  x = await open([mv(100, "kauf", 3 * M, 3000), mv(10, "gebuehr", -M / 100)], step([1200, 100000]));
+  await is("Gebühr ist ein Verlust", x, "max", "−0,33 % ↘ 10,00 €");
+  x = await open([mv(100, "kauf", 2 * M, 1000), mv(50, "verkauf", -.6 * M, -900)], step([1200, 50000], [60, 150000]));
+  await is("Verkauf: Prozent auf den höchsten Einsatz", x, "max", "+200,00 % ↗ 2.000,00 €");
+  x = await open([mv(100, "kauf", 2 * M, 1000), mv(50, "verkauf", -M, -1500)], step([1200, 50000], [60, 150000]));
+  await is("Verkauf: Investiert negativ", x, "max", "+200,00 % ↗ 2.000,00 €");
+  x = await open([mv(100, "kauf", M, 1000), mv(20, "kauf", M, 1000), mv(10, "verkauf", -M, -1100)], step([1200, 100000], [12, 110000]));
+  await is("Kauf und Verkauf im Zeitraum", x, "1m", "+10,00 % ↗ 200,00 €");
+  x = await open([mv(30, "kauf", 2 * M, 1000)], step([1200, 50000], [30, 52000], [29, 60000]));
+  await is("Kauf am Starttag gehört zum Startwert", x, "1m", "+15,38 % ↗ 160,00 €");
+  /* App seit gestern offen, heute gekauft */
+  x = await open([mv(100, "kauf", M, 1000)], step([1200, 100000], [0, 115000]), -16 * 36e5);
+  x.q.NOW += 16 * 36e5;
+  await x.q.__t.refreshSpot(); await sleep(200);
+  x.q.__t.upsertMov(mv(0, "kauf", M, 1100)); x.q.__t.refreshAfterDataChange();
+  for (const r of ["1t", "1w", "1m", "max"]) await is("Tageswechsel ohne Neustart", x, r, "+9,52 % ↗ 200,00 €");
+  /* Investiert-Linie exakt: 1.000 € vor 100 Tagen, 9.000 € vor 10 Tagen, dazwischen immer im Plus: kein Rot */
+  x = await open([mv(100, "kauf", M, 1000), mv(10, "kauf", Math.round(9000 / 1.1 * 1000), 9000)], step([1200, 100000], [99, 110000], [5, 112000]));
+  await x.val("max");
+  check("Investiert-Linie: Farbe folgt dem echten Gewinn", !!x.e("big").querySelector(".ref") && !/<stop[^>]*offset[^>]*#ff4a2e/.test(x.e("big").querySelector("#gbigs").outerHTML));
+}
+
+/* ── Desktop-Ansicht pausiert ── */
+async function offTest() {
+  const d = new JSDOM(html.replace(/<script src=[^>]+><\/script>/g, ""), { runScripts: "outside-only", url: "https://off.test/" }), q = d.window;
+  q.matchMedia = () => ({ matches: false, addEventListener() {} });
+  q.HTMLCanvasElement.prototype.getContext = () => null;
+  q.fetch = w.fetch; let charts = 0; q.Chart = class { constructor() { charts++; } }; q.Chart.getChart = () => null; q.Chart.defaults = { font: {} };
+  const raw = JSON.stringify({ schema: 3, updatedAt: 1, movements: movs });
+  q.localStorage.setItem("btc-dash-store-v3", raw);
+  q.eval(scripts.map(s => s.replace(/"use strict";/, "")).join("\n;\n"));
+  await sleep(500);
+  check("Desktop pausiert: Hinweis vorhanden, nichts gezeichnet", !!q.document.getElementById("off") && charts === 0 && q.document.getElementById("phone").hidden);
+  check("Desktop pausiert: Daten unberührt", q.localStorage.getItem("btc-dash-store-v3") === raw);
+}
+
 /* ── Erster Start ohne Daten: Installation im Browser, Name in der installierten App ── */
 async function startTest() {
   for (const app of [false, true]) {
@@ -256,8 +337,8 @@ async function secTest() {
   const nodeCrypto = require("crypto");
   const csp = (html.match(/Content-Security-Policy" content="([^"]+)"/) || [])[1] || "", rule = (csp.match(/script-src ([^;]*);/) || [])[1] || "";
   check("CSP: keine beliebigen Inline-Skripte erlaubt", !!rule && !/unsafe/.test(rule), rule.slice(0, 40));
-  check("CSP: Prüfsummen passen zu allen Skripten (sonst: node scripts/csp.mjs)", scripts.length === 2 &&
-    scripts.every(x => rule.includes("'sha256-" + nodeCrypto.createHash("sha256").update(x).digest("base64") + "'")));
+  check("CSP: Prüfsummen passen zu allen Skripten (sonst: node scripts/csp.mjs)", code.length === 2 &&
+    code.every(x => rule.includes("'sha256-" + nodeCrypto.createHash("sha256").update(x).digest("base64") + "'")));
   check("Keine Skripte in HTML-Attributen", !/<[^>]+\son(click|error|load|change|input)="/.test(html));
 
   const start = (movs, gh) => {
@@ -735,6 +816,8 @@ async function secTest() {
   check("Escape schließt Sheets", !el("set-sheet").classList.contains("open"));
 
   await phoneTest();
+  await mathTest();
+  await offTest();
   await startTest();
   await tokenTest();
   await secTest();
