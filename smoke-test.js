@@ -286,7 +286,7 @@ async function mathTest() {
   sw(true);
   for (const r of ["6m", "max"]) await is("inflationsbereinigt", x, r, "+36,36 % inflationsbereinigt +400,00 €");
   check("Inflation: gleicher Wert wie die Kachel und die Karte", /G\/V inflationsbereinigt\+400,00 €/.test(x.e("tiles").textContent) && x.e("c-w").textContent === "+400,00 €", x.e("tiles").textContent);
-  check("Inflation: Gesamtwert und Investiert inkl. Inflation", /Gesamtwert1\.500,00 €Investiert inkl\. Inflation1\.100,00 €/.test(x.e("d-kv").textContent), x.e("d-kv").textContent);
+  check("Inflation: Gesamtwert und Investiert in heutiger Kaufkraft", /Gesamtwert1\.500,00 €Investiert in heutiger Kaufkraft1\.100,00 €/.test(x.e("d-kv").textContent), x.e("d-kv").textContent);
   check("Inflation: Kopf der Portfolio-Seite bleibt nominal", x.e("h2s").textContent === "+50,00 % +500,00 €", x.e("h2s").textContent);
   /* 1M: Startwert 1.500 € am 18.06. (Index 110), seither keine Teuerung und kein Kursgewinn */
   await is("inflationsbereinigt", x, "1m", "+0,00 % inflationsbereinigt +0,00 €");
@@ -294,6 +294,15 @@ async function mathTest() {
   sw(false);
   await is("Inflation wieder aus", x, "max", "+50,00 % +500,00 €");
   check("Farbe: Gewinn grün, innen und außen", /\bup\b/.test(x.e("d-n").className) && x.e("c-w").className === "up" && !!x.e("c-ws").querySelector(".up"));
+  /* Allzeithoch, von Hand: 0,01 BTC. Im Mai 1.500 € (Index 100), im Juni 1.600 € (Index 110 = heute).
+     Nominal ist der Juni das Hoch; in heutiger Kaufkraft zählt der Mai 1.500 × 1,10 = 1.650 € und liegt vorn */
+  x = await open([mv(100, "kauf", M, 1000)], step([1200, 100000], [60, 150000], [45, 160000], [30, 120000]), 0, idx);
+  check("Allzeithoch nominal", /Allzeithoch · 06\/261\.600,00 €/.test(x.e("d-kv").textContent), x.e("d-kv").textContent);
+  sw(true);
+  check("Allzeithoch inflationsbereinigt, anderer Monat", /Allzeithoch · 05\/261\.650,00 €/.test(x.e("d-kv").textContent), x.e("d-kv").textContent);
+  sw(false);
+  check("Allzeithoch nach dem Ausschalten wieder nominal", /Allzeithoch · 06\/261\.600,00 €/.test(x.e("d-kv").textContent));
+  check("Schalter in Bitcoin-Orange", /--btc:#f7931a;--sw:var\(--btc\)/.test(html));
   x = await open([mv(100, "kauf", M, 1000)], step([1200, 100000], [50, 80000]));
   await is("Verlust", x, "max", "−20,00 % −200,00 €");
   check("Farbe: Verlust rot, innen und außen", /\bdown\b/.test(x.e("d-n").className) && x.e("c-w").className === "down" && !!x.e("c-ws").querySelector(".down"));

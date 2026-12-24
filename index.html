@@ -16,7 +16,7 @@
 <!-- Sicherheit: Skripte nur von dieser Seite; Daten dürfen nur zu Coinbase (Kurse) und GitHub (verschlüsselter Sync) gehen.
      Inline-Skripte laufen nur, wenn ihre Prüfsumme (sha256) hier steht; eingeschleuster Code wird nicht ausgeführt.
      Nach JEDER Änderung an den Skripten „node scripts/csp.mjs“ ausführen, sonst startet die App nicht. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-pENu6dnlxDJi5hJGnnh2YM335F2drbWyrRKvNLgW2nQ=' 'sha256-k6pUNAajWm1eafERWBJVCeNT36pGmz6QXP4GcwvjiS8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://api.exchange.coinbase.com https://api.coinbase.com https://api.github.com https://gist.githubusercontent.com; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-pENu6dnlxDJi5hJGnnh2YM335F2drbWyrRKvNLgW2nQ=' 'sha256-FvoDEymJAgHYK7VuJnphf5vs7aXI9Pa33qUlwG+Pb28='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://api.exchange.coinbase.com https://api.coinbase.com https://api.github.com https://gist.githubusercontent.com; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <!-- Chart.js 4.5.0 (MIT) liegt im Repository statt auf einem fremden Server -->
 <script src="chart.umd.js"></script>
@@ -287,7 +287,7 @@
 <style>
 @media (max-width:699.98px){
 :root:root{color-scheme:dark;--bg:#000;--card:#1b1b1d;--raise:#2a2a2d;--line:rgba(255,255,255,.09);--ink:#fff;--ink2:#a1a1a6;--ink3:#8a8a90;
---up:#1fbf4b;--down:#ff4a2e;--btc:#f7931a;--sw:#ff3a19;--glass:rgba(44,44,47,.72);--top:env(safe-area-inset-top,0px);--bot:env(safe-area-inset-bottom,0px);--ease:cubic-bezier(.2,.8,.2,1)}
+--up:#1fbf4b;--down:#ff4a2e;--btc:#f7931a;--sw:var(--btc);--glass:rgba(44,44,47,.72);--top:env(safe-area-inset-top,0px);--bot:env(safe-area-inset-bottom,0px);--ease:cubic-bezier(.2,.8,.2,1)}
 *{box-sizing:border-box;min-width:0;margin:0}[hidden]{display:none!important}
 html{background:var(--bg);-webkit-text-size-adjust:100%}
 body{background:var(--bg);color:var(--ink);font:400 15px/1.35 -apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",Roboto,Arial,sans-serif;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent;overflow-x:clip}
@@ -373,7 +373,7 @@ svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stro
 h1.sec{font-size:26px;font-weight:500;text-align:center;letter-spacing:-.015em;padding:54px 16px 24px}
 .out{background:none;border:1px solid rgba(255,255,255,.13)}
 .kv{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:66px;margin:0 16px;width:calc(100% - 32px);text-align:left}
-.kv+.kv{border-top:.5px solid var(--line)}.kv>:first-child{color:var(--ink2)}.kv b{font-weight:500;text-align:right}
+.kv+.kv{border-top:.5px solid var(--line)}.kv>:first-child{color:var(--ink2)}.kv b{font-weight:500;text-align:right;white-space:nowrap;flex:none}
 .demo{text-align:center;color:var(--ink3);font-size:13px;padding:48px 24px calc(120px + var(--bot))}
 
 /* Beide Seiten fest, ohne Scrollen. Diagramm-Karten (.grow) füllen die freie Höhe; auf kleinen Geräten
@@ -2258,8 +2258,8 @@ const vpi=d=>{const i=(+d.slice(0,4)-+VPI.start.slice(0,4))*12+(+d.slice(5,7))-(
 const vpiAt=t=>vpi(iso(Math.min(t,now())));
 /* Investiert in heutiger Kaufkraft: jede Einzahlung (ebenso Erlöse, Transfers und Geschenke) mit der Teuerung seit ihrem Monat hochgerechnet */
 const realInv=()=>mine().reduce((a,m)=>a+m.f*VPI.values.at(-1)/vpi(m.d),0);
-/* Persönliches Allzeithoch des Portfoliowerts */
-const athOf=v=>{let ath=v,ad=now(),j=0,s=0;const ms=mine();for(const x of daily){while(j<ms.length&&ts(ms[j].d)<=x.t)s+=ms[j++].sats;if(s/1e8*x.c>ath){ath=s/1e8*x.c;ad=x.t}}return{ath,ad}};
+/* Persönliches Allzeithoch des Portfoliowerts. Inflationsbereinigt wird jeder Tag einzeln in heutige Kaufkraft umgerechnet und dann der höchste gesucht, der Monat kann also ein anderer sein */
+const athOf=v=>{let ath=v,ad=now(),j=0,s=0;const ms=mine(),k=vpiAt(now());for(const x of daily){while(j<ms.length&&ts(ms[j].d)<=x.t)s+=ms[j++].sats;const w=s/1e8*x.c*(infl?k/vpiAt(x.t):1);if(w>ath){ath=w;ad=x.t}}return{ath,ad}};
 const mmjj=t=>new Date(t).toLocaleDateString("de-DE",{month:"2-digit",year:"2-digit"});
 /* Feine Kurse für 1T (15 Minuten) und 1W (1 Stunde): erst bei Bedarf laden, kurz zwischenspeichern */
 const intra={},GR={"1t":[900,1,3e5],"1w":[3600,7,9e5]};
@@ -2467,12 +2467,12 @@ function detail(i=-1){
 }
 function kvs(){
   const c=cum(Infinity),v=c.s/1e8*LIVE,kv=(a,b)=>`<div class="kv"><span>${a}</span><b>${hide?code("k"+a,3):b}</b></div>`;
-  $("detail").dataset.k=cur;$("d-kv").hidden=cur==="stack";$("d-kv").innerHTML=cur==="preis"?kv("Insgesamt gekauft",S(c.k))+kv("Ø Kaufkurs",c.s>0?E(c.e/c.s*1e8):"–"):cur==="wert"?kv("Gesamtwert",E(v))+(infl?kv("Investiert inkl. Inflation",E(mine().reduce((a,m)=>a+m.eur*vpiAt(now())/vpi(m.d),0))):kv("Investiert",E(c.e)))+(a=>kv("Allzeithoch · "+mmjj(a.ad),E(a.ath)))(athOf(v)):kv("Bestand",S(c.s))+kv("In Bitcoin","₿ "+N(c.s/1e8,8))+kv("Bis Wholecoiner",S(Math.max(0,1e8-c.s)));
+  $("detail").dataset.k=cur;$("d-kv").hidden=cur==="stack";$("d-kv").innerHTML=cur==="preis"?kv("Insgesamt gekauft",S(c.k))+kv("Ø Kaufkurs",c.s>0?E(c.e/c.s*1e8):"–"):cur==="wert"?kv("Gesamtwert",E(v))+(infl?kv("Investiert in heutiger Kaufkraft",E(mine().reduce((a,m)=>a+m.eur*vpiAt(now())/vpi(m.d),0))):kv("Investiert",E(c.e)))+(a=>kv("Allzeithoch · "+mmjj(a.ad),E(a.ath)))(athOf(v)):kv("Bestand",S(c.s))+kv("In Bitcoin","₿ "+N(c.s/1e8,8))+kv("Bis Wholecoiner",S(Math.max(0,1e8-c.s)));
 }
 function dkv(){
   kvs();
   $("d-o").style.visibility=cur==="stack"?"hidden":"";
-  $("op-l").innerHTML=cur==="preis"?swRow("avg","Käufe anzeigen","Balken am unteren Rand, höher bei größeren Beträgen. Im Zeitraum „Alle“ dazu der Ø Kaufkurs als Linie",avgOn):swRow("infl","Inflationsbereinigt","Rechnet deine Einzahlungen in heutige Kaufkraft um (Preise in Deutschland)",infl);
+  $("op-l").innerHTML=cur==="preis"?swRow("avg","Käufe anzeigen","Balken am unteren Rand, höher bei größeren Beträgen. Im Zeitraum „Alle“ dazu der Ø Kaufkurs als Linie",avgOn):swRow("infl","Inflationsbereinigt","Rechnet Einzahlungen und Allzeithoch in heutige Kaufkraft um (Preise in Deutschland)",infl);
   const rs=Object.keys(R).filter(r=>cur!=="stack"||!/1[t]/.test(r));$("seg").style.setProperty("--n",rs.length);$("seg").style.setProperty("--i",rs.indexOf(rg[cur]));
   $("seg").innerHTML=Object.keys(R).filter(r=>cur!=="stack"||!/1[t]/.test(r)).map(r=>`<button data-r="${r}" aria-pressed="${r===rg[cur]}" class="${r===rg[cur]?"on":""}">${R[r][0]}</button>`).join("");
 }
@@ -2702,7 +2702,7 @@ if(isPhone()&&lastMarket&&!$("content").hidden&&!ready)Phone.update();
 /* Angezeigte Version (= Cache-Version in sw.js); zeigt, ob das Update angekommen ist */
 /* Alte Testwahl der Kopfleiste aus den Geräteeinstellungen entfernen */
 if("hdr"in cfg){delete cfg.hdr;try{localStorage.setItem(LS_PHONE,JSON.stringify(cfg))}catch(_){}}
-const VER="0.1.4 Beta";
+const VER="0.1.5 Beta";
 $("me-v").setAttribute("aria-label","Stack, Version "+VER);
 $("me-v").innerHTML='<span class="vw">'+[..."STACK"].map((c,i)=>`<b style="--i:${i}">${c}</b>`).join("")+'</span><span class="vl"></span><span class="vn">'+VER+"</span>";
 if("IntersectionObserver"in window)new IntersectionObserver(([e])=>$("me-v").classList.toggle("go",e.isIntersecting),{threshold:.6}).observe($("me-v"));
