@@ -16,7 +16,7 @@
 <!-- Sicherheit: Skripte nur von dieser Seite; Daten dürfen nur zu Coinbase (Kurse) und GitHub (verschlüsselter Sync) gehen.
      Inline-Skripte laufen nur, wenn ihre Prüfsumme (sha256) hier steht; eingeschleuster Code wird nicht ausgeführt.
      Nach JEDER Änderung an den Skripten „node scripts/csp.mjs“ ausführen, sonst startet die App nicht. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-pENu6dnlxDJi5hJGnnh2YM335F2drbWyrRKvNLgW2nQ=' 'sha256-G6j9rB5q0OoP2PThxTlCnyMGhB2dg13jLgKajYHYlkY='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://api.exchange.coinbase.com https://api.coinbase.com https://api.github.com https://gist.githubusercontent.com; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-pENu6dnlxDJi5hJGnnh2YM335F2drbWyrRKvNLgW2nQ=' 'sha256-TZPBJPUWYtPUJAGLjmQulajhZl74GyqV/AzY3hZQIBM='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://api.exchange.coinbase.com https://api.coinbase.com https://api.github.com https://gist.githubusercontent.com; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <!-- Chart.js 4.5.0 (MIT) liegt im Repository statt auf einem fremden Server -->
 <script src="chart.umd.js"></script>
@@ -2292,8 +2292,6 @@ const cum=t=>{let s=0,e=0,k=0,f=0;for(const m of mine())if(ts(m.d)<=t){s+=m.sats
 const pm=x=>(x>=0?"+":"−")+E(Math.abs(x));
 /* Rendite des Portfolios: grün im Plus, rot im Minus */
 const gc=g=>g>=0?"up":"down";
-/* Nulllinie der Wertentwicklung nur im Zeitraum „Alle“: Kurve grün darüber, rot darunter */
-const zeroAll=()=>rg.wert==="max";
 /* Zusatz neben den Prozenten der Wertentwicklung */
 const inflTag=()=>infl?' <span class="mut">inflationsbereinigt</span>':"";
 /* Ø Kaufkurs im Kurs-Diagramm ebenso nur bei „Alle“: Kurs grün darüber, rot darunter */
@@ -2320,13 +2318,24 @@ const setT=(el,t)=>{const a=el.dataset.t;if(live&&a===t&&!el.querySelector(".cy"
   if(live&&a&&a.length===t.length&&!el.querySelector(".cy"))el.innerHTML=[...t].map((c,i)=>c===a[i]?esc(c):`<span class="dg">${esc(c)}</span>`).join("");else el.textContent=t;el.dataset.t=t};
 const put1=(el,t,h=hide)=>{if(h)el.innerHTML=code(el.id);else setT(el,t)};
 
+/* Stellen des höchsten und tiefsten Werts: beim Ausdünnen bleiben sie immer erhalten. Wertentwicklung: Gewinn wie in series(), in einem Durchgang gerechnet */
+function extremes(kind,c,z){
+  const ms=kind==="wert"?mine():[],k0=infl?vpiAt(c[0].t):1;let j=0,s=0,f=0,w0=0,hi=0,lo=0,a=-Infinity,b=Infinity;
+  c.forEach((x,i)=>{
+    for(;j<ms.length&&ts(ms[j].d)<=x.t;j++){s+=ms[j].sats;if(z||i)f+=ms[j].f/(infl?vpi(ms[j].d):1)}
+    if(!i&&!z)w0=s/1e8*x.c;
+    const k=infl?vpiAt(x.t):1,v=kind==="wert"?s/1e8*x.c-w0*k/k0-f*k:x.c;
+    if(v>a){a=v;hi=i}if(v<b){b=v;lo=i}
+  });
+  return[hi,lo];
+}
 function series(kind){
   const r=rg[kind];let c=daily;if(GR[r]){ensure(r);const w=intra[r].rows;c=w?w.filter(x=>x.t<now()-6e4).concat({t:now(),c:LIVE}):daily.slice(r==="1t"?-2:-8)}
   if(R[r][2])c=daily.filter(x=>x.t>=daily.at(-1).t-R[r][2]*DAY);
   if(r==="max"&&kind!=="preis"){const f=ts(mine()[0]?.d??iso(now()));c=daily.filter(x=>x.t>=f-(kind==="stack"?DAY*1.5:DAY/2));if(c.length<2)c=daily.slice(-2)}
   /* Portfoliowert beginnt frühestens am ersten Kauf; liegt der im Zeitraum, zählt ab 0 */
   let z=r==="max";if(kind==="wert"&&!z&&mine()[0]){const f=ts(mine()[0].d)-DAY/2,n=c.filter(x=>x.t>=f);if(n.length<c.length&&n.length>1){c=n;z=true}}
-  const st=Math.ceil(c.length/210),jump=kind==="stack"&&r==="max";c=c.filter((x,i)=>i%st===0||i===c.length-1||jump&&i===1);
+  const st=Math.ceil(c.length/210),jump=kind==="stack"&&r==="max",[hi,lo]=st>1&&kind!=="stack"?extremes(kind,c,z):[];c=c.filter((x,i)=>i%st===0||i===c.length-1||i===hi||i===lo||jump&&i===1);
   /* Der letzte Punkt ist „jetzt“ und enthält immer alle Bewegungen, auch wenn das Datum hier schon einen Tag weiter ist als der Kurstag (UTC) */
   const o=c.map((x,i)=>{const to=i===c.length-1?Infinity:x.t,k=cum(to);return{t:x.t,to,c:x.c,s:k.s,v:kind==="preis"?x.c:kind==="wert"?k.s/1e8*x.c:k.s,avg:k.s>0?k.e/k.s*1e8:null}});
   /* Ø Kaufkurs: zwischen den Käufen gleichmäßig verlaufend, danach weich gezogen; Anfang und Ende bleiben exakt */
@@ -2353,7 +2362,9 @@ function delta(kind,p,i=p.length-1){
 }
 const col=(k,g)=>k==="stack"?"#f7931a":g>=0?"#1fbf4b":"#ff4a2e";
 
-/* Diagramm: randlos, ohne Achsen, Verlauf nach unten */
+/* Diagramm: randlos, ohne Achsen, Verlauf nach unten. FADE: ein Farbverlauf für alle Diagramme (Höhe, Deckkraft), oben kräftig, darunter weich auslaufend.
+   Wertentwicklung: grün über, rot unter der Null, ohne gezeichnete Nulllinie; Ø Kaufkurs mit Linie */
+const FADE=[[0,.33],[.2,.235],[.4,.16],[.6,.094],[.8,.042],[1,0]],fade=k=>FADE.map(([o,a])=>`<stop offset="${o}" stop-color="${k}" stop-opacity="${a}"/>`).join("");
 function draw(el,kind,p,color,o={}){
   const w=el.clientWidth||358,h=el.clientHeight||116;if(!w)return;
   let vs=p.map(x=>x.v);if(o.ref)vs=vs.concat(p.map(o.ref).filter(x=>x!=null));
@@ -2371,7 +2382,7 @@ function draw(el,kind,p,color,o={}){
     for(let i=1;i<df.length;i++){const a=df[i-1],b=df[i],k=c(b);if(k===st.at(-1)[1])continue;st.push([Math.max(st.at(-1)[0],(i-1+(a!=null&&b!=null&&a!==b?at(a/(a-b)):0))/(df.length-1)),k])}
     const R0=path(rf),back=p.map((q,i)=>`L${X(i)} ${Y(rf(q)??q.v)}`).reverse().join(""),top=Math.min(...p.map(q=>Y(q.v))),bot=Math.max(...p.map(q=>Y(q.v)));
     defs=`<linearGradient id="${id}s" gradientUnits="userSpaceOnUse" x1="0" x2="${w}" y1="0" y2="0">${st.map(([f,k],i)=>`<stop offset="${f}" stop-color="${k}"/><stop offset="${st[i+1]?.[0]??1}" stop-color="${k}"/>`).join("")}</linearGradient>`
-      +[["u",G,top,h*.94],["d",D,bot,0]].map(([n,k,a,b])=>`<linearGradient id="${id}${n}" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="${a}" y2="${b}"><stop stop-color="${k}" stop-opacity=".42"/><stop offset="1" stop-color="${k}" stop-opacity=".02"/></linearGradient><clipPath id="${id}${n}c"><path d="${R0}L${w} ${n==="u"?0:h}L0 ${n==="u"?0:h}Z"/></clipPath>`).join("");
+      +[["u",G,top,h*.94],["d",D,bot,0]].map(([n,k,a,b])=>`<linearGradient id="${id}${n}" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="${a}" y2="${b}">${fade(k)}</linearGradient><clipPath id="${id}${n}c"><path d="${R0}L${w} ${n==="u"?0:h}L0 ${n==="u"?0:h}Z"/></clipPath>`).join("");
     area=["u","d"].map(n=>`<path d="${L}${back}Z" fill="url(#${id}${n})" clip-path="url(#${id}${n}c)"/>`).join("");
     pen=`url(#${id}s)`;if(s>=0)color=c(df[s]);
   }
@@ -2379,8 +2390,8 @@ function draw(el,kind,p,color,o={}){
   if(o.buys?.size){const mx=Math.max(...[...o.buys.values()].map(b=>b.eur));
     dots=[...o.buys].map(([i,b])=>{const x=Math.min(w-2,Math.max(2,X(i))),on=i===s;return`<path d="M${x} ${h-2}v${-(4+15*Math.sqrt(b.eur/mx))}" stroke="${color}" stroke-width="${p.length>100&&o.buys.size>24?2:3}" stroke-linecap="round" stroke-opacity="${on?1:s>=0&&X(i)>cx?.22:.6}"/>`}).join("")}
   el.setAttribute("viewBox",`0 0 ${w} ${h}`);
-  el.innerHTML=`<defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop stop-color="${color}" stop-opacity=".34"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></linearGradient><clipPath id="c${id}"><rect width="${cx}" height="${h}"/></clipPath>${defs}</defs>
-  ${area}${o.ref?`<path class="ref" d="${path(o.ref)}" fill="none" stroke="#fff" stroke-opacity=".3" stroke-width="1" stroke-linecap="round"/>`:""}${s>=0?`<path d="${L}" fill="none" stroke="${pen}" stroke-opacity=".34" stroke-width="2" stroke-linejoin="round"/>`:""}<g clip-path="url(#c${id})"><path d="${L}" fill="none" stroke="${pen}" stroke-width="2" stroke-linejoin="round"/></g>
+  el.innerHTML=`<defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1">${fade(color)}</linearGradient><clipPath id="c${id}"><rect width="${cx}" height="${h}"/></clipPath>${defs}</defs>
+  ${area}${o.ref&&kind!=="wert"?`<path class="ref" d="${path(o.ref)}" fill="none" stroke="#fff" stroke-opacity=".3" stroke-width="1" stroke-linecap="round"/>`:""}${s>=0?`<path d="${L}" fill="none" stroke="${pen}" stroke-opacity=".34" stroke-width="2" stroke-linejoin="round"/>`:""}<g clip-path="url(#c${id})"><path d="${L}" fill="none" stroke="${pen}" stroke-width="2" stroke-linejoin="round"/></g>
   ${dots}${s>=0?`<path d="M${cx} 0V${h}" stroke="${color}" stroke-width="1" stroke-dasharray="4 4"/><circle cx="${cx}" cy="${Y(p[s].v)}" r="11.500" fill="#000" stroke="${color}" stroke-width="1"/><circle cx="${cx}" cy="${Y(p[s].v)}" r="4" fill="${color}"/>`:""}`;
 }
 /* Große Zahl im Kopf; der Bestand in Bitcoin bewusst kleiner als Euro-Beträge */
@@ -2397,7 +2408,7 @@ function home(){
   const c=cum(Infinity),v=c.s/1e8*LIVE,g=cent(v-c.f),gq=base(0,-Infinity,Infinity);
   $("h1s").textContent=hide?hint():E(v);fit($("h1n"),B(c.s),hide);
   $("h2s").innerHTML=hide?hint():`<span class="${gc(g)}">${P(gq>0?g/gq*100:0)} ${g>=0?"+":"−"}${E(Math.abs(g))}</span>`;fit($("h2n"),E(v),hide);
-  for(const k of["preis","stack","wert"]){const p=series(k),d=delta(k,p);draw($("m-"+k),k,p,col(k,d.g),k==="wert"&&zeroAll()?{ref:x=>x.ref,sign:1}:{});
+  for(const k of["preis","stack","wert"]){const p=series(k),d=delta(k,p);draw($("m-"+k),k,p,col(k,d.g),k==="wert"?{ref:x=>x.ref,sign:1}:{});
     if(k==="preis"){setT($("c-p"),E(LIVE));$("c-ps").textContent=lastMarket.liveOk?P(d.q):"Kurs vom "+fmtDate(daily.at(-1).t)+" (offline)";$("c-ps").className=lastMarket.liveOk?gc(d.q):""}
     if(k==="stack")put1($("c-s"),B(c.s))
     if(k==="wert"){put1($("c-w"),pm(d.g));$("c-w").className=hide?"":gc(d.g);$("c-ws").innerHTML=`<span class="${gc(d.g)}">${P(d.q)}</span>`+inflTag()}}
@@ -2416,7 +2427,7 @@ const swRow=(id,t,u,on)=>`<label class="kv"><span>${t}<small>${u}</small></span>
 /* Detailansicht */
 /* Wechsel des Zeitraums: alte Kurve verformt sich in die neue */
 const K=140,ys=p=>{
-  const v=p.map(x=>x.v),f=p.map(x=>cur==="wert"&&zeroAll()?x.ref??null:cur==="preis"&&avgAll()?x.avgL??null:null),al=v.concat(f.filter(x=>x!=null)),lo=Math.min(...al),hi=Math.max(...al);
+  const v=p.map(x=>x.v),f=p.map(x=>cur==="wert"?x.ref:cur==="preis"&&avgAll()?x.avgL??null:null),al=v.concat(f.filter(x=>x!=null)),lo=Math.min(...al),hi=Math.max(...al);
   const at=(a,i)=>{const t=i/(K-1)*(a.length-1),n=Math.floor(t),m=Math.min(n+1,a.length-1);return hi>lo?(a[n]+(a[m]-a[n])*(t-n)-lo)/(hi-lo):.5};
   return Array.from({length:K},(_,i)=>({v:at(v,i),ref:f.some(x=>x==null)?null:at(f,i)}));
 };
@@ -2443,7 +2454,7 @@ function detail(i=-1){
   /* Wertentwicklung: die große Zahl ist selbst der Gewinn, darunter stehen nur die Prozente */
   $("d-n").className="num"+(cur==="wert"&&!priv?" "+gc(d.g):"");if(cur==="wert"){$("d-d").textContent="";if(!priv)$("d-p").innerHTML=P(d.q)+inflTag()}
   $("d-p").className=cur==="stack"?"":gc(d.g);$("d-d").className=cur==="stack"?"mut":gc(d.g);
-  draw($("big"),cur,pts,col(cur,all.g),{big:1,i,buys:cur==="preis"&&avgOn?buys:null,ref:cur==="preis"&&avgAll()?x=>x.avgL:cur==="wert"&&zeroAll()?x=>x.ref:null,sign:cur==="wert"&&zeroAll()||cur==="preis"&&avgAll()});
+  draw($("big"),cur,pts,col(cur,all.g),{big:1,i,buys:cur==="preis"&&avgOn?buys:null,ref:cur==="preis"&&avgAll()?x=>x.avgL:cur==="wert"?x=>x.ref:null,sign:cur==="wert"||cur==="preis"&&avgAll()});
   $("big").setAttribute("aria-label",TITLE[cur]+", "+R[rg[cur]][1]);
 }
 function kvs(){
@@ -2683,7 +2694,7 @@ if(isPhone()&&lastMarket&&!$("content").hidden&&!ready)Phone.update();
 /* Angezeigte Version (= Cache-Version in sw.js); zeigt, ob das Update angekommen ist */
 /* Alte Testwahl der Kopfleiste aus den Geräteeinstellungen entfernen */
 if("hdr"in cfg){delete cfg.hdr;try{localStorage.setItem(LS_PHONE,JSON.stringify(cfg))}catch(_){}}
-const VER="0.1.2 Beta";
+const VER="0.1.3 Beta";
 $("me-v").setAttribute("aria-label","Stack, Version "+VER);
 $("me-v").innerHTML='<span class="vw">'+[..."STACK"].map((c,i)=>`<b style="--i:${i}">${c}</b>`).join("")+'</span><span class="vl"></span><span class="vn">'+VER+"</span>";
 if("IntersectionObserver"in window)new IntersectionObserver(([e])=>$("me-v").classList.toggle("go",e.isIntersecting),{threshold:.6}).observe($("me-v"));

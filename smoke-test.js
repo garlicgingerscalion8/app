@@ -297,13 +297,30 @@ async function mathTest() {
   x = await open([mv(100, "kauf", M, 1000)], step([1200, 100000], [50, 80000]));
   await is("Verlust", x, "max", "−20,00 % −200,00 €");
   check("Farbe: Verlust rot, innen und außen", /\bdown\b/.test(x.e("d-n").className) && x.e("c-w").className === "down" && !!x.e("c-ws").querySelector(".down"));
-  check("Nulllinie nur bei „Alle“", !!x.e("big").querySelector(".ref") && (await x.val("1m"), !x.e("big").querySelector(".ref")));
+  check("Wertentwicklung: Rot/Grün ohne Nulllinie in allen Zeiträumen", await (async () => {
+    for (const r of ["1t", "1w", "1m", "6m", "1j", "max"]) { await x.val(r); if (x.e("big").querySelector(".ref") || !x.e("big").querySelector("#gbigs")) return false; }
+    return !x.e("m-wert").querySelector(".ref") && !!x.e("m-wert").querySelector("#gm-werts");
+  })());
+  /* 6M: vor 183 Tagen 100.000, zwischendurch 120.000, heute 80.000: erst grün, dann rot */
+  x = await open([mv(300, "kauf", M, 1000)], step([1200, 100000], [150, 120000], [60, 80000]));
+  await is("Plus und Minus im Zeitraum", x, "6m", "−20,00 % −200,00 €");
+  { const c = x.e("big").querySelector("#gbigs").outerHTML; check("Farbe wechselt auch in kurzen Zeiträumen", /#1fbf4b/.test(c) && /#ff4a2e/.test(c)); }
+  /* Ausdünnen: einzelne Spitzentage bleiben, egal auf welchen Tag sie fallen. 1.000 Tage, 0,01 BTC für 1.000 € */
+  for (const [h, l] of [[701, 402], [702, 401], [703, 400], [704, 399], [700, 403]]) {
+    x = await open([mv(1000, "kauf", M, 1000)], a => (a === h ? 200000 : a === l ? 30000 : 100000));
+    await x.val("max");
+    const b = x.e("big"), seen = new Set();
+    b.getBoundingClientRect = () => ({ left: 0, width: 400 });
+    for (let i = 0; i <= 400; i++) { (i ? b.onpointermove : b.onpointerdown)({ clientX: i, pointerId: 1 }); seen.add(x.e("d-n").textContent); }
+    check("Spitzen bleiben beim Ausdünnen (" + h + "/" + l + ")", seen.has("+1.000,00 €") && seen.has("−700,00 €"), [...seen].join(" "));
+  }
+  x = await open([mv(100, "kauf", M, 1000)], step([1200, 100000], [50, 80000]));
   x.e("t-hide").onchange();
   check("Verdeckt: keine Farbe und kein Betrag in der großen Zahl", x.e("d-n").className === "num" && !!x.e("d-n").querySelector(".cy") && x.e("d-p").textContent === "" && x.e("c-w").className === "");
   /* Investiert-Linie exakt: 1.000 € vor 100 Tagen, 9.000 € vor 10 Tagen, dazwischen immer im Plus: kein Rot */
   x = await open([mv(100, "kauf", M, 1000), mv(10, "kauf", Math.round(9000 / 1.1 * 1000), 9000)], step([1200, 100000], [99, 110000], [5, 112000]));
   await x.val("max");
-  check("Nulllinie: Farbe folgt dem echten Gewinn", !!x.e("big").querySelector(".ref") && !/<stop[^>]*offset[^>]*#ff4a2e/.test(x.e("big").querySelector("#gbigs").outerHTML));
+  check("Farbe folgt dem echten Gewinn", !!x.e("big").querySelector("#gbigs") && !/<stop[^>]*offset[^>]*#ff4a2e/.test(x.e("big").querySelector("#gbigs").outerHTML));
 }
 
 /* ── Desktop-Ansicht pausiert ── */
