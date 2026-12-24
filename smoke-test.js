@@ -305,6 +305,9 @@ async function mathTest() {
   x = await open([mv(300, "kauf", M, 1000)], step([1200, 100000], [150, 120000], [60, 80000]));
   await is("Plus und Minus im Zeitraum", x, "6m", "−20,00 % −200,00 €");
   { const c = x.e("big").querySelector("#gbigs").outerHTML; check("Farbe wechselt auch in kurzen Zeiträumen", /#1fbf4b/.test(c) && /#ff4a2e/.test(c)); }
+  /* Fläche: je Ausschlag ein eigener Verlauf, der genau an der Null (y2 = 0, verschoben auf die Höhe der Null) bei Deckkraft 0 endet */
+  { const g = [...x.e("big").querySelectorAll('[id^="gbigl"]')], y = g.map(k => +k.getAttribute("y1")), t = g.map(k => k.getAttribute("gradientTransform"));
+    check("Fläche läuft an der Null ohne Kante aus", g.length === 2 && y[0] < 0 && y[1] > 0 && t[0] === t[1] && g.every(k => k.getAttribute("y2") === "0" && k.lastElementChild.getAttribute("stop-opacity") === "0"), t.join(" ")); }
   /* Ausdünnen: einzelne Spitzentage bleiben, egal auf welchen Tag sie fallen. 1.000 Tage, 0,01 BTC für 1.000 € */
   for (const [h, l] of [[701, 402], [702, 401], [703, 400], [704, 399], [700, 403]]) {
     x = await open([mv(1000, "kauf", M, 1000)], a => (a === h ? 200000 : a === l ? 30000 : 100000));

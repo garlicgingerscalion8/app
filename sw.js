@@ -2,7 +2,7 @@
    Seite (HTML): immer zuerst frisch vom Server, der Cache dient nur als Offline-Ersatz –
    so ist ein Update beim nächsten Öffnen sichtbar.
    Übrige Hülle (Icons, Manifest, Chart.js – liegt im Repository): aus dem Cache, im Hintergrund aufgefrischt. */
-const CACHE = "stack-0.1.3";
+const CACHE = "stack-0.1.4";
 const SHELL = [
   "./",
   "./index.html",

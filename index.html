@@ -16,7 +16,7 @@
 <!-- Sicherheit: Skripte nur von dieser Seite; Daten dürfen nur zu Coinbase (Kurse) und GitHub (verschlüsselter Sync) gehen.
      Inline-Skripte laufen nur, wenn ihre Prüfsumme (sha256) hier steht; eingeschleuster Code wird nicht ausgeführt.
      Nach JEDER Änderung an den Skripten „node scripts/csp.mjs“ ausführen, sonst startet die App nicht. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-pENu6dnlxDJi5hJGnnh2YM335F2drbWyrRKvNLgW2nQ=' 'sha256-TZPBJPUWYtPUJAGLjmQulajhZl74GyqV/AzY3hZQIBM='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://api.exchange.coinbase.com https://api.coinbase.com https://api.github.com https://gist.githubusercontent.com; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-pENu6dnlxDJi5hJGnnh2YM335F2drbWyrRKvNLgW2nQ=' 'sha256-k6pUNAajWm1eafERWBJVCeNT36pGmz6QXP4GcwvjiS8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://api.exchange.coinbase.com https://api.coinbase.com https://api.github.com https://gist.githubusercontent.com; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <!-- Chart.js 4.5.0 (MIT) liegt im Repository statt auf einem fremden Server -->
 <script src="chart.umd.js"></script>
@@ -2370,7 +2370,7 @@ function draw(el,kind,p,color,o={}){
   let vs=p.map(x=>x.v);if(o.ref)vs=vs.concat(p.map(o.ref).filter(x=>x!=null));
   let lo=Math.min(...vs),hi=Math.max(...vs);if(hi===lo){hi+=1;if(lo)lo-=1}
   const X=i=>i/(p.length-1)*w,Y=v=>(o.big?13:6)+(hi-v)/(hi-lo)*(h-(o.big?41:26));
-  const path=f=>{let d="",prev;p.forEach((q,i)=>{const v=f(q);if(v==null){prev=null;return}const x=X(i),y=Y(v);d+=prev?`C${(prev[0]+x)/2} ${prev[1]} ${(prev[0]+x)/2} ${y} ${x} ${y}`:`M${x} ${y}`;prev=[x,y]});return d};
+  const path=(f,a=0,b=p.length)=>{let d="",prev;p.forEach((q,i)=>{const v=i<a||i>b?null:f(q);if(v==null){prev=null;return}const x=X(i),y=Y(v);d+=prev?`C${(prev[0]+x)/2} ${prev[1]} ${(prev[0]+x)/2} ${y} ${x} ${y}`:`M${x} ${y}`;prev=[x,y]});return d};
   /* Stelle (0–1) zwischen zwei Punkten, an der die weich gezeichnete Kurve den Anteil f ihrer Höhe erreicht */
   const at=f=>{const t=.5-Math.sin(Math.asin(1-2*f)/3);return 1.5*t*(1-t)+t*t*t};
   const L=path(q=>q.v),id="g"+el.id,s=o.i??-1,cx=s>=0?X(s):w;
@@ -2380,10 +2380,18 @@ function draw(el,kind,p,color,o={}){
     const rf=o.ref,df=p.map(q=>{const r=rf(q);return r==null?null:cent(q.v-r)}),c=x=>x==null?color:x>=0?G:D,st=[[0,c(df[0]||df[1])]];
     /* Vor dem ersten Kauf (keine Bezugslinie) trägt die Linie ihre Grundfarbe */
     for(let i=1;i<df.length;i++){const a=df[i-1],b=df[i],k=c(b);if(k===st.at(-1)[1])continue;st.push([Math.max(st.at(-1)[0],(i-1+(a!=null&&b!=null&&a!==b?at(a/(a-b)):0))/(df.length-1)),k])}
-    const R0=path(rf),back=p.map((q,i)=>`L${X(i)} ${Y(rf(q)??q.v)}`).reverse().join(""),top=Math.min(...p.map(q=>Y(q.v))),bot=Math.max(...p.map(q=>Y(q.v)));
+    /* Fläche: jeder Ausschlag (Abschnitt über oder unter der Bezugslinie) hat seinen eigenen Verlauf, von seiner Spitze bis genau 0 an der Bezugslinie, daher keine sichtbare Kante.
+       Steigt die Bezugslinie (Ø Kaufkurs), kippt der Verlauf mit ihr */
+    const R0=path(rf),lobes=[];df.forEach((v,i)=>{if(!v)return;const l=lobes.at(-1);if(l&&l.up===v>0&&l.b===i-1)l.b=i;else lobes.push({up:v>0,a:i,b:i})});
+    area="";
     defs=`<linearGradient id="${id}s" gradientUnits="userSpaceOnUse" x1="0" x2="${w}" y1="0" y2="0">${st.map(([f,k],i)=>`<stop offset="${f}" stop-color="${k}"/><stop offset="${st[i+1]?.[0]??1}" stop-color="${k}"/>`).join("")}</linearGradient>`
-      +[["u",G,top,h*.94],["d",D,bot,0]].map(([n,k,a,b])=>`<linearGradient id="${id}${n}" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="${a}" y2="${b}">${fade(k)}</linearGradient><clipPath id="${id}${n}c"><path d="${R0}L${w} ${n==="u"?0:h}L0 ${n==="u"?0:h}Z"/></clipPath>`).join("");
-    area=["u","d"].map(n=>`<path d="${L}${back}Z" fill="url(#${id}${n})" clip-path="url(#${id}${n}c)"/>`).join("");
+      +["u","d"].map(n=>`<clipPath id="${id}${n}c"><path d="${R0}L${w} ${n==="u"?0:h}L0 ${n==="u"?0:h}Z"/></clipPath>`).join("")
+      +lobes.map((l,n)=>{
+        const a=Math.max(0,l.a-1),b=Math.min(p.length-1,l.b+1),ry=i=>Y(rf(p[i])??p[i].v),m=(ry(b)-ry(a))/(X(b)-X(a)||1),t=ry(a)-m*X(a);
+        let e=0;for(let i=l.a;i<=l.b;i++){const y=Y(p[i].v)-m*X(i)-t;if(Math.abs(y)>Math.abs(e))e=y}
+        let back="";for(let i=b;i>=a;i--)back+=`L${X(i)} ${ry(i)}`;
+        area+=`<path d="${path(q=>q.v,a,b)}${back}Z" fill="url(#${id}l${n})" clip-path="url(#${id}${l.up?"u":"d"}c)"/>`;
+        return`<linearGradient id="${id}l${n}" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="${e}" y2="0" gradientTransform="matrix(1 ${m} 0 1 0 ${t})">${fade(l.up?G:D)}</linearGradient>`}).join("");
     pen=`url(#${id}s)`;if(s>=0)color=c(df[s]);
   }
   let dots="";
@@ -2694,7 +2702,7 @@ if(isPhone()&&lastMarket&&!$("content").hidden&&!ready)Phone.update();
 /* Angezeigte Version (= Cache-Version in sw.js); zeigt, ob das Update angekommen ist */
 /* Alte Testwahl der Kopfleiste aus den Geräteeinstellungen entfernen */
 if("hdr"in cfg){delete cfg.hdr;try{localStorage.setItem(LS_PHONE,JSON.stringify(cfg))}catch(_){}}
-const VER="0.1.3 Beta";
+const VER="0.1.4 Beta";
 $("me-v").setAttribute("aria-label","Stack, Version "+VER);
 $("me-v").innerHTML='<span class="vw">'+[..."STACK"].map((c,i)=>`<b style="--i:${i}">${c}</b>`).join("")+'</span><span class="vl"></span><span class="vn">'+VER+"</span>";
 if("IntersectionObserver"in window)new IntersectionObserver(([e])=>$("me-v").classList.toggle("go",e.isIntersecting),{threshold:.6}).observe($("me-v"));
